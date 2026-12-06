@@ -786,3 +786,13 @@ Content-Type: application/json
   "message": "عاوز روايات لنجيب محفوظ",
   "history": []
 }
+
+### AI chat - most popular book (sales + wishlist)
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "ايه اشهر كتاب؟",
+  "history": []
+}

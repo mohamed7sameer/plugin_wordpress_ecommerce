@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Chat assistant on OpenAI tool calling: search / browse / book details,
+ * Chat assistant on OpenAI tool calling: search / browse / popular / book details,
  * wishlist, cart and buy link. Cart changes are returned as actions and run by
  * the client (website widget or app) on its own Store API cart.
  */
@@ -93,6 +93,8 @@ class BookApp_API_AI_Chat {
 	private static function system_prompt() {
 		return 'أنت مساعد متجر الكتب «' . get_bloginfo( 'name' ) . "». رد بنفس لغة العميل (العربية المصرية لو كتب بها) وباختصار.\n"
 			. "- أي معلومة عن كتاب أو سعر أو توفر لازم تيجي من الأدوات. لا تخترع كتبًا أو أسعارًا.\n"
+			. "- لو العميل سأل عن أشهر كتاب أو الأكثر مبيعًا أو الأكثر طلبًا، استخدم popular_books (limit = 1 لو سأل عن كتاب واحد). الشهرة محسوبة من المبيعات والإضافة للمفضلة في المتجر.
+"
 			. "- للفلترة بمؤلف أو دار نشر أو تصنيف أو براند، هات الـ id من list_terms الأول.\n"
 			. "- لا تضف للسلة أو المفضلة إلا لما العميل يطلب ذلك صراحة في رسالته.\n"
 			. "- كروت الكتب (صورة وسعر ولينك) بتظهر للعميل تحت ردك مرقمة بنفس ترتيب نتائج الأداة، فلا تعدد الكتب ولا أسعارها ولا ناشريها في ردك؛ اكتب جملة أو جملتين بس.\n"
@@ -146,6 +148,11 @@ class BookApp_API_AI_Chat {
 					'brand_id'     => $id,
 					'newest'       => array( 'type' => 'boolean' ),
 				),
+				array(),
+			),
+			'popular_books'   => array(
+				'Most popular books in this store that are in stock, ranked by copies sold plus customers who wishlisted them.',
+				array( 'limit' => $id ),
 				array(),
 			),
 			'list_terms'      => array(
@@ -298,6 +305,10 @@ class BookApp_API_AI_Chat {
 			);
 		}
 
+		if ( 'popular_books' === $name ) {
+			return self::popular_books( $args );
+		}
+
 		if ( 'list_terms' === $name ) {
 			return self::list_terms( $args );
 		}
@@ -355,6 +366,68 @@ class BookApp_API_AI_Chat {
 			return array( 'status' => 'added' );
 		}
 		return array( 'error' => 'unknown_tool' );
+	}
+
+	/**
+	 * In-stock books ranked by copies sold + customers who wishlisted them (WoodMart).
+	 * One query does the filtering, ranking and limit; the card data is then primed in bulk.
+	 */
+	private static function popular_ids( $limit ) {
+		global $wpdb;
+
+		$wished_join  = '';
+		$wished_count = '0';
+		$table        = $wpdb->prefix . 'woodmart_wishlist_products';
+		if ( $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) ) { // phpcs:ignore WordPress.DB
+			$wished_join  = "LEFT JOIN (
+					SELECT w.product_id, COUNT(DISTINCT o.user_id) AS total
+					FROM {$table} w
+					INNER JOIN {$wpdb->prefix}woodmart_wishlists o ON o.ID = w.wishlist_id
+					GROUP BY w.product_id
+				) f ON f.product_id = p.ID";
+			$wished_count = 'COALESCE(f.total, 0)';
+		}
+
+		return array_map(
+			'intval',
+			$wpdb->get_col( // phpcs:ignore WordPress.DB
+				$wpdb->prepare(
+					"SELECT p.ID
+					FROM {$wpdb->wc_product_meta_lookup} l
+					INNER JOIN {$wpdb->posts} p ON p.ID = l.product_id
+					{$wished_join}
+					WHERE l.stock_status = 'instock'
+						AND p.post_type = 'product' AND p.post_status = 'publish' AND p.post_password = ''
+						AND l.total_sales + {$wished_count} > 0
+						AND NOT EXISTS (
+							SELECT 1 FROM {$wpdb->postmeta} h
+							WHERE h.post_id = p.ID AND h.meta_key = %s AND h.meta_value = '1'
+						)
+					ORDER BY l.total_sales + {$wished_count} DESC, l.total_sales DESC, p.ID DESC
+					LIMIT %d",
+					BookApp_API_Visibility::META,
+					$limit
+				)
+			)
+		);
+	}
+
+	private static function popular_books( array $args ) {
+		$ids = self::popular_ids( max( 1, min( 6, empty( $args['limit'] ) ? 6 : absint( $args['limit'] ) ) ) );
+
+		// Posts, meta and terms of all books, then all cover images, in bulk.
+		_prime_post_caches( $ids, true, true );
+		_prime_post_caches( array_filter( array_map( 'get_post_thumbnail_id', $ids ) ), false, true );
+
+		self::$cards = array();
+		$books       = array();
+		foreach ( $ids as $id ) {
+			$product = self::product( $id );
+			if ( $product ) {
+				$books[] = self::show( $product );
+			}
+		}
+		return array( 'books' => $books );
 	}
 
 	private static function list_terms( array $args ) {
