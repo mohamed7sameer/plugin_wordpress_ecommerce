@@ -14,11 +14,11 @@ class BookApp_API_Home_V2 {
 	const OPTION = 'bookapp_home_components';
 
 	public static function types() {
-		return array( 'announcement', 'banners', 'component_ids', 'products_section', 'call_to_action' );
+		return array( 'announcement', 'banners', 'component_ids', 'products_section', 'recently_viewed_products', 'call_to_action' );
 	}
 
 	public static function action_types() {
-		return array( '', 'category', 'tag', 'product', 'author', 'publisher', 'url' );
+		return array( '', 'category', 'tag', 'brand', 'product', 'author', 'publisher', 'url' );
 	}
 
 	/**
@@ -34,11 +34,11 @@ class BookApp_API_Home_V2 {
 	}
 
 	public static function entity_types() {
-		return array( 'category', 'tag', 'product', 'author', 'publisher' );
+		return array( 'category', 'tag', 'brand', 'product', 'author', 'publisher' );
 	}
 
 	public static function product_sources() {
-		return array( 'all', 'sale', 'featured', 'category', 'tag', 'author', 'publisher', 'product' );
+		return array( 'all', 'sale', 'featured', 'category', 'tag', 'brand', 'author', 'publisher', 'product' );
 	}
 
 	public static function sorts() {
@@ -173,6 +173,9 @@ class BookApp_API_Home_V2 {
 				case 'products_section':
 					$built = self::build_products_section( $data, $lang, $wish, $compare );
 					break;
+				case 'recently_viewed_products':
+					$built = self::build_recently_viewed( $data, $lang );
+					break;
 				case 'call_to_action':
 					$built = self::build_cta( $data, $lang );
 					break;
@@ -233,10 +236,14 @@ class BookApp_API_Home_V2 {
 		$tax_map = array(
 			'category'  => 'product_cat',
 			'tag'       => 'product_tag',
+			'brand'     => 'product_brand',
 			'author'    => 'pa_writer',
 			'publisher' => 'pa_publisher',
 		);
 		if ( ! isset( $tax_map[ $action_type ] ) ) {
+			return array();
+		}
+		if ( 'brand' === $action_type && ! taxonomy_exists( 'product_brand' ) ) {
 			return array();
 		}
 		$taxonomy = $tax_map[ $action_type ];
@@ -256,6 +263,19 @@ class BookApp_API_Home_V2 {
 				'parent'     => 0,
 				'hide_empty' => true,
 				'exclude'    => array( (int) get_option( 'default_product_cat', 0 ) ),
+			);
+			if ( function_exists( 'PLL' ) ) {
+				$args['lang'] = $lang;
+			}
+			$found = get_terms( $args );
+			$terms = is_wp_error( $found ) ? array() : $found;
+		} elseif ( 'brand' === $action_type ) {
+			// ids فاضية + brand = كل البراندات اللي فيها منتجات.
+			$args = array(
+				'taxonomy'   => 'product_brand',
+				'hide_empty' => true,
+				'orderby'    => 'name',
+				'order'      => 'ASC',
 			);
 			if ( function_exists( 'PLL' ) ) {
 				$args['lang'] = $lang;
@@ -288,6 +308,49 @@ class BookApp_API_Home_V2 {
 		return $items;
 	}
 
+	/**
+	 * Public wrapper علشان بيلدرز تانية (زي شاشة المنتجات Product Layout) تعيد
+	 * استخدام نفس منطق بناء سيكشن المنتجات وإخفاء التيرمز المخفية من غير تكرار كود.
+	 * بيرجع null لو السيكشن مرتبط بتيرم مخفي من التطبيق.
+	 */
+	public static function products_section_payload( $data, $lang, $wish, $compare ) {
+		return self::build_products_section( $data, $lang, $wish, $compare );
+	}
+
+	/**
+	 * Public wrapper لكومبوننت «آخر المنتجات المشاهدة» علشان يتعاد استخدامه في
+	 * Product Layout. بيرجع null لو السيكشن مربوط بتيرم مخفي من التطبيق.
+	 */
+	public static function recently_viewed_payload( $data, $lang ) {
+		return self::build_recently_viewed( $data, $lang );
+	}
+
+	/**
+	 * كومبوننت «آخر المنتجات المشاهدة» — بيرجّع الكونفيج فقط بدون منتجات.
+	 * الأب هو اللي بيجيب آخر المنتجات المشاهدة من عنده حسب الكونفيج ده.
+	 */
+	private static function build_recently_viewed( $data, $lang ) {
+		$source = (string) ( $data['action_type'] ?? 'all' );
+		$target = (string) ( $data['action_target'] ?? '' );
+		$limit  = max( 1, min( 24, (int) ( $data['limit'] ?? 10 ) ) );
+
+		// المصدر مرتبط بتيرم مخفي من التطبيق → الكومبوننت كله يتشال.
+		if ( in_array( $source, array( 'category', 'tag', 'brand', 'author', 'publisher' ), true )
+			&& $target
+			&& BookApp_API_Visibility::is_term_hidden( (int) $target ) ) {
+			return null;
+		}
+
+		// ملاحظة: مفيش مفتاح products عن قصد.
+		return array(
+			'title'         => BookApp_API_Helpers::i18n( $data['title'] ?? '', $lang ),
+			'button_text'   => BookApp_API_Helpers::i18n( $data['button'] ?? '', $lang ),
+			'action_type'   => $source,
+			'action_target' => $target,
+			'limit'         => $limit,
+		);
+	}
+
 	private static function build_products_section( $data, $lang, $wish, $compare ) {
 		$source = (string) ( $data['action_type'] ?? 'all' );
 		$target = (string) ( $data['action_target'] ?? '' );
@@ -295,7 +358,7 @@ class BookApp_API_Home_V2 {
 		$limit  = max( 1, min( 24, (int) ( $data['limit'] ?? 10 ) ) );
 
 		// السيكشن مرتبط بتيرم مخفي من التطبيق → الكومبوننت كله يتشال.
-		if ( in_array( $source, array( 'category', 'tag', 'author', 'publisher' ), true )
+		if ( in_array( $source, array( 'category', 'tag', 'brand', 'author', 'publisher' ), true )
 			&& $target
 			&& BookApp_API_Visibility::is_term_hidden( (int) $target ) ) {
 			return null;
@@ -380,16 +443,20 @@ class BookApp_API_Home_V2 {
 				'field'    => 'name',
 				'terms'    => array( 'featured' ),
 			);
-		} elseif ( in_array( $source, array( 'category', 'tag', 'author', 'publisher' ), true ) ) {
+		} elseif ( in_array( $source, array( 'category', 'tag', 'brand', 'author', 'publisher' ), true ) ) {
 			if ( ! $target ) {
 				return array();
 			}
-			$tax_map             = array(
+			$tax_map = array(
 				'category'  => 'product_cat',
 				'tag'       => 'product_tag',
+				'brand'     => 'product_brand',
 				'author'    => 'pa_writer',
 				'publisher' => 'pa_publisher',
 			);
+			if ( empty( $tax_map[ $source ] ) || ! taxonomy_exists( $tax_map[ $source ] ) ) {
+				return array();
+			}
 			$args['tax_query'][] = array(
 				'taxonomy' => $tax_map[ $source ],
 				'field'    => 'term_id',

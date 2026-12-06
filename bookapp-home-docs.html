@@ -157,7 +157,7 @@
   <header>
     <div class="wrap">
       <h1>BookApp — Home API</h1>
-      <p>توثيق شاشة الهوم الجديدة (كومبوننتس) للأب — كل اللي مبرمج الموبايل محتاجه لرسم الهوم. آخر تحديث: 11 سبتمبر 2026.</p>
+      <p>توثيق شاشة الهوم الجديدة (كومبوننتس) للأب — كل اللي مبرمج الموبايل محتاجه لرسم الهوم. آخر تحديث: 18 سبتمبر 2026.</p>
       <div class="base">GET https://books.ay7aaga.com/wp-json/bookapp/v2/home</div>
     </div>
   </header>
@@ -169,7 +169,7 @@
         <li><a href="#overview">نظرة عامة</a></li>
         <li><a href="#request">الطلب — Endpoint والهيدرز</a></li>
         <li><a href="#envelope">شكل الرد وقواعده</a></li>
-        <li><a href="#components">أنواع الكومبوننتس الخمسة</a></li>
+        <li><a href="#components">أنواع الكومبوننتس</a></li>
         <li><a href="#actions">الأكشنز — actionType / actionTarget</a></li>
         <li><a href="#product-card">كارت المنتج</a></li>
         <li><a href="#dashboard">الإدارة من الداشبورد</a></li>
@@ -182,7 +182,7 @@
       <p class="lead">الهوم عبارة عن <strong>مصفوفة كومبوننتس مرتبة</strong>. الأب يلفّ على المصفوفة ويرسم كل عنصر حسب نوعه بنفس الترتيب — مفيش هيكل ثابت.</p>
       <ul>
         <li>كل عنصر شكله: <code>{ "component": "النوع", "data": { ... } }</code>.</li>
-        <li>الأنواع الحالية 5: <code>announcement</code> · <code>banners</code> · <code>component_ids</code> · <code>products_section</code> · <code>call_to_action</code>.</li>
+        <li>الأنواع الحالية 6: <code>announcement</code> · <code>banners</code> · <code>component_ids</code> · <code>products_section</code> · <code>recently_viewed_products</code> · <code>call_to_action</code>.</li>
         <li>نفس النوع ممكن يتكرر أكتر من مرة (مثلًا 3 سلايدرز منتجات ورا بعض بإعدادات مختلفة).</li>
         <li>كل الداتا بترجع <strong>جاهزة (resolved)</strong>: البنرات بصورها، التصنيفات بأساميها وصورها وعدد كتبها، والمنتجات كروت كاملة — الهوم بترسم بطلب واحد من غير طلبات إضافية.</li>
         <li>الترتيب والإضافة والحذف والتفعيل كله من ووردبريس → <strong>BookApp → Home Builder</strong> (شوف قسم الإدارة تحت).</li>
@@ -221,11 +221,12 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
 <pre>{
   "lang": "ar",
   "components": [
-    { "component": "announcement",     "data": { ... } },
-    { "component": "banners",          "data": { ... } },
-    { "component": "component_ids",    "data": { ... } },
-    { "component": "products_section", "data": { ... } },
-    { "component": "call_to_action",   "data": { ... } }
+    { "component": "announcement",             "data": { ... } },
+    { "component": "banners",                  "data": { ... } },
+    { "component": "component_ids",            "data": { ... } },
+    { "component": "products_section",         "data": { ... } },
+    { "component": "recently_viewed_products", "data": { ... } },
+    { "component": "call_to_action",           "data": { ... } }
   ]
 }</pre>
           <h3>قواعد للأب</h3>
@@ -234,7 +235,7 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
             <li><strong>الكومبوننت المعطّل من الداشبورد مش بيرجع أصلًا</strong> — مفيش حقل enabled في الرد.</li>
             <li><strong>«مخفي من التطبيق»:</strong> المنتجات والتصنيفات/الوسوم/المؤلفين/دور النشر المتعلّم عليها «مخفي» في ووردبريس بتتشال من الرد تلقائيًا — سيكشن منتجات مرتبط بتيرم مخفي بيختفي كله.</li>
             <li><strong>نوع مش معروف؟ تجاهله.</strong> ممكن نضيف أنواع جديدة في المستقبل — الأب اللي قديم يعدّيها من غير ما يقع (forward compatibility).</li>
-            <li><strong>مصفوفة فاضية</strong> (<code>items</code> / <code>products</code> / <code>banners</code>) = متعرضش السيكشن ده أصلًا.</li>
+            <li><strong>مصفوفة فاضية</strong> (<code>items</code> / <code>products</code> / <code>banners</code>) = متعرضش السيكشن ده أصلًا. وفي <code>recently_viewed_products</code>: لو مفيش منتجات مشاهدة محليًا عند الأب → متعرضش السيكشن برضه.</li>
             <li>الـ IDs في الأكشنز بترجع <strong>نص</strong> (<code>"198"</code>)، والـ <code>ids</code> جوه <code>component_ids</code> و <code>banner_ids</code> بترجع <strong>أرقام</strong>.</li>
           </ul>
         </div>
@@ -242,7 +243,7 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
     </section>
 
     <section id="components">
-      <h2>أنواع الكومبوننتس الخمسة</h2>
+      <h2>أنواع الكومبوننتس</h2>
       <p class="lead">كل الأمثلة اللي تحت دي ردود حقيقية من الموقع (مقصّرة في المصفوفات الطويلة بس).</p>
 
       <!-- 1) announcement -->
@@ -277,12 +278,13 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
           <span>سلايدر بنرات (صور بعناوين وأكشن)</span>
         </div>
         <div class="card-body">
-          <p>البنرات بتتدار من الداشبورد كـ Custom Post Type (ووردبريس → BookApp → <strong>البنرات</strong>): لكل بنر عنوان ووصف عربي/إنجليزي + صورة + أكشن. الكومبوننت بيرجع البنرات <strong>المنشورة بس</strong>.</p>
+          <p>البنرات بتتدار من الداشبورد كـ Custom Post Type (ووردبريس → BookApp → <strong>البنرات</strong>): لكل بنر عنوان ووصف ونص زرار عربي/إنجليزي + صورة + أكشن. الكومبوننت بيرجع البنرات <strong>المنشورة بس</strong>.</p>
           <table>
             <tr><th>حقل</th><th>النوع</th><th>الوصف</th></tr>
             <tr><td dir="ltr"><code>banner_ids</code></td><td>أرقام []</td><td>الإعداد المكتوب في الداشبورد. البنرات بترجع <strong>بنفس ترتيبه</strong>. لو فاضي → كل البنرات المنشورة (الأحدث أولًا)</td></tr>
             <tr><td dir="ltr"><code>banners[].id</code></td><td>رقم</td><td>ID البنر</td></tr>
             <tr><td dir="ltr"><code>banners[].title</code> / <code>subtitle</code></td><td>نص</td><td>حسب اللغة — ممكن <code>subtitle</code> يبقى فاضي</td></tr>
+            <tr><td dir="ltr"><code>banners[].button_text</code></td><td>نص</td><td>نص الزرار حسب اللغة. لو الإنجليزي فاضي يرجع العربي. فاضي = مفيش زرار</td></tr>
             <tr><td dir="ltr"><code>banners[].imageUrl</code></td><td>نص</td><td>رابط الصورة (الحجم الكامل). ممكن يبقى فاضي لو البنر من غير صورة</td></tr>
             <tr><td dir="ltr"><code>banners[].actionType</code> / <code>actionTarget</code></td><td>نص</td><td>أكشن الضغط على البنر — فاضي = عرض بس من غير ضغط</td></tr>
           </table>
@@ -296,6 +298,7 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
         "id": 48206,
         "title": "أي حاجة لبيع الكتب الورقية",
         "subtitle": "في مجموعة أي حاجة.كوم للتسويق الإلكتروني وفرنا أفضل متجر لبيع الكتب الورقية أونلاين",
+        "button_text": "تسوق الآن",
         "imageUrl": "https://books.ay7aaga.com/wp-content/uploads/2025/02/البيت-الابيض-في-عهد-ترامب.jpg",
         "actionType": "category",
         "actionTarget": "198"
@@ -304,6 +307,7 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
         "id": 48207,
         "title": "تخفيضات متجر كتب اي حاجة",
         "subtitle": "",
+        "button_text": "",
         "imageUrl": "https://books.ay7aaga.com/wp-content/uploads/2025/06/Purple-Yellow-Modern-Memphis-Financial-Tips-Carousel-Instagram-Post-15.jpg",
         "actionType": "tag",
         "actionTarget": ""
@@ -437,7 +441,39 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
         </div>
       </article>
 
-      <!-- 5) call_to_action -->
+      <!-- recently_viewed_products -->
+      <article class="card">
+        <div class="card-head">
+          <span class="comp-tag">recently_viewed_products</span>
+          <span>آخر المنتجات المشاهدة — الكونفيج فقط (من غير products)</span>
+        </div>
+        <div class="card-body">
+          <div class="warn">
+            <strong>⚠️ للأب:</strong> الكومبوننت ده <strong>مفيهوش <code>products</code></strong>. الـ API بيرجع العنوان والزرار والفلاتر والـ <code>limit</code> بس. أنت اللي بتجيب آخر المنتجات المشاهدة من التخزين المحلي وتعرضها. التفاصيل الكاملة + pseudocode في <a href="bookapp-product-layout-docs.html#recently">توثيق Product Layout</a>.
+          </div>
+          <table>
+            <tr><th>حقل</th><th>النوع</th><th>الوصف</th></tr>
+            <tr><td dir="ltr"><code>title</code> / <code>button_text</code></td><td>نص</td><td>حسب اللغة</td></tr>
+            <tr><td dir="ltr"><code>action_type</code></td><td>نص</td><td>فلتر اختياري — نفس قيم مصدر <code>products_section</code></td></tr>
+            <tr><td dir="ltr"><code>action_target</code></td><td>نص</td><td>ID الترم/المنتج لو المصدر محتاج ID</td></tr>
+            <tr><td dir="ltr"><code>limit</code></td><td>رقم</td><td>أقصى عدد منتجات تعرضه من اللي اتشافوا (1–24)</td></tr>
+          </table>
+          <p class="ex-label res">مثال</p>
+<pre>{
+  "component": "recently_viewed_products",
+  "data": {
+    "title": "شاهدتها مؤخرًا",
+    "button_text": "عرض الكل",
+    "action_type": "all",
+    "action_target": "",
+    "limit": 10
+  }
+}</pre>
+          <p>لو مفيش منتجات مشاهدة محليًا → متتعرضش السيكشن. نفس الكومبوننت موجود كمان في <code>GET /bookapp/v2/product-layout</code>.</p>
+        </div>
+      </article>
+
+      <!-- call_to_action -->
       <article class="card">
         <div class="card-head">
           <span class="comp-tag">call_to_action</span>
@@ -567,7 +603,7 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
           <table>
             <tr><th>الصفحة</th><th>بتعمل إيه</th></tr>
             <tr><td>ووردبريس → BookApp → <strong>Home Builder</strong></td><td>ترتيب الهوم: إضافة كومبوننت من الدروب داون، سحب من المقبض لإعادة الترتيب، تشيك بوكس «ظاهر» للتفعيل/التعطيل، زرار «مسح»، وكل التعديلات بتتثبت بزرار «حفظ الهوم الجديدة». فوق الصفحة لستة بالبنرات المتاحة وأرقامها</td></tr>
-            <tr><td>ووردبريس → BookApp → <strong>البنرات</strong></td><td>إضافة/تعديل البنرات: العنوان (عربي) + العنوان الإنجليزي + الوصف بالعربي والإنجليزي + صورة البنر (Featured Image) + actionType/actionTarget. الـ ID ظاهر في عمود في الجدول وفي صندوق جانبي جوه صفحة التعديل. <strong>البنر لازم يكون منشور</strong> عشان يظهر</td></tr>
+            <tr><td>ووردبريس → BookApp → <strong>البنرات</strong></td><td>إضافة/تعديل البنرات: العنوان (عربي) + العنوان الإنجليزي + الوصف بالعربي والإنجليزي + نص الزرار بالعربي والإنجليزي + صورة البنر (Featured Image) + actionType/actionTarget. الـ ID ظاهر في عمود في الجدول وفي صندوق جانبي جوه صفحة التعديل. <strong>البنر لازم يكون منشور</strong> عشان يظهر</td></tr>
           </table>
           <div class="note">بعد أي تعديل لو الرد في الأب لسه قديم: امسح الكاش (WP-Optimize) وجرّب تاني. صفحة إعدادات BookApp القديمة لسه موجودة لكنها بتتحكم في الهوم القديمة بس.</div>
         </div>
@@ -604,6 +640,7 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
             "id": 48206,
             "title": "أي حاجة لبيع الكتب الورقية",
             "subtitle": "في مجموعة أي حاجة.كوم للتسويق الإلكتروني وفرنا أفضل متجر لبيع الكتب الورقية أونلاين",
+            "button_text": "تسوق الآن",
             "imageUrl": "https://books.ay7aaga.com/wp-content/uploads/2025/02/البيت-الابيض-في-عهد-ترامب.jpg",
             "actionType": "category",
             "actionTarget": "198"

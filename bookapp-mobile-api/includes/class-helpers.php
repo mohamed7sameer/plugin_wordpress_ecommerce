@@ -77,6 +77,29 @@ class BookApp_API_Helpers {
 		return new WP_Error( $code, $message, $data );
 	}
 
+	/**
+	 * Store API runs wptexturize(), which turns " - " into the HTML entity &#8211;.
+	 * The app prints these strings as plain text, so decode entities to Unicode.
+	 *
+	 * @param mixed $data
+	 * @return mixed
+	 */
+	public static function decode_api_text( $data ) {
+		if ( is_string( $data ) ) {
+			if ( '' === $data || false === strpos( $data, '&' ) ) {
+				return $data;
+			}
+			return html_entity_decode( $data, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		}
+		if ( ! is_array( $data ) ) {
+			return $data;
+		}
+		foreach ( $data as $key => $value ) {
+			$data[ $key ] = self::decode_api_text( $value );
+		}
+		return $data;
+	}
+
 	public static function product_card( $product, $lang = 'ar', $flags = array() ) {
 		if ( is_numeric( $product ) ) {
 			$product = wc_get_product( $product );
@@ -118,7 +141,7 @@ class BookApp_API_Helpers {
 		$sale    = $product->get_sale_price();
 		$price   = $product->get_price();
 
-		return array(
+		return self::decode_api_text( array(
 			'id'              => $product->get_id(),
 			'name'            => $product->get_name(),
 			'slug'            => $product->get_slug(),
@@ -146,7 +169,7 @@ class BookApp_API_Helpers {
 			'attributes'      => $attributes,
 			'in_wishlist'     => ! empty( $flags['in_wishlist'] ),
 			'in_compare'      => ! empty( $flags['in_compare'] ),
-		);
+		) );
 	}
 
 	public static function author_image( $term_id ) {
@@ -301,8 +324,17 @@ class BookApp_API_Helpers {
 			}
 		} elseif ( 'featured' === $source ) {
 			$query['featured'] = true;
-		} elseif ( in_array( $source, array( 'category', 'tag', 'author' ), true ) && ! empty( $args['term_id'] ) ) {
-			$tax = 'category' === $source ? 'product_cat' : ( 'tag' === $source ? 'product_tag' : 'pa_writer' );
+		} elseif ( in_array( $source, array( 'category', 'tag', 'brand', 'author' ), true ) && ! empty( $args['term_id'] ) ) {
+			$tax_map = array(
+				'category' => 'product_cat',
+				'tag'      => 'product_tag',
+				'brand'    => 'product_brand',
+				'author'   => 'pa_writer',
+			);
+			$tax = $tax_map[ $source ];
+			if ( ! taxonomy_exists( $tax ) ) {
+				return array();
+			}
 			$query['tax_query'] = array(
 				array(
 					'taxonomy' => $tax,

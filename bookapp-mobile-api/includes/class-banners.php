@@ -7,7 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * البنرات — Custom Post Type منفصل في الداشبورد.
  * كل بنر: عنوان (عربي = عنوان البوست) + عنوان إنجليزي + وصف عربي/إنجليزي
- * + صورة (Featured Image) + actionType + actionTarget.
+ * + نص الزرار عربي/إنجليزي + صورة (Featured Image) + actionType + actionTarget.
  * بيترجع في الـ API من كومبوننت "banners" في الهوم الجديدة (bookapp/v2/home).
  */
 class BookApp_API_Banners {
@@ -15,7 +15,7 @@ class BookApp_API_Banners {
 	const CPT = 'bookapp_banner';
 
 	public static function action_types() {
-		return array( '', 'category', 'tag', 'product', 'author', 'publisher', 'url' );
+		return array( '', 'category', 'tag', 'brand', 'product', 'author', 'publisher', 'url' );
 	}
 
 	public static function init() {
@@ -68,15 +68,18 @@ class BookApp_API_Banners {
 
 	public static function render_meta_box( $post ) {
 		wp_nonce_field( 'bookapp_banner_save', 'bookapp_banner_nonce' );
-		$title_en    = get_post_meta( $post->ID, '_bookapp_title_en', true );
-		$subtitle_ar = get_post_meta( $post->ID, '_bookapp_subtitle_ar', true );
-		$subtitle_en = get_post_meta( $post->ID, '_bookapp_subtitle_en', true );
+		$title_en       = get_post_meta( $post->ID, '_bookapp_title_en', true );
+		$subtitle_ar    = get_post_meta( $post->ID, '_bookapp_subtitle_ar', true );
+		$subtitle_en    = get_post_meta( $post->ID, '_bookapp_subtitle_en', true );
+		$button_text_ar = get_post_meta( $post->ID, '_bookapp_button_text_ar', true );
+		$button_text_en = get_post_meta( $post->ID, '_bookapp_button_text_en', true );
 		$action_type = get_post_meta( $post->ID, '_bookapp_action_type', true );
 		$action_id   = get_post_meta( $post->ID, '_bookapp_action_target', true );
 		$labels      = array(
 			''          => 'بدون أكشن',
 			'category'  => 'تصنيف (category)',
 			'tag'       => 'وسم (tag)',
+			'brand'     => 'براند (brand)',
 			'product'   => 'منتج (product)',
 			'author'    => 'مؤلف (author)',
 			'publisher' => 'دار نشر (publisher)',
@@ -100,6 +103,20 @@ class BookApp_API_Banners {
 				<td><textarea class="large-text" rows="2" id="bookapp_subtitle_en" name="bookapp_banner[subtitle_en]"><?php echo esc_textarea( $subtitle_en ); ?></textarea></td>
 			</tr>
 			<tr>
+				<th><label for="bookapp_button_text_ar">نص الزرار عربي</label></th>
+				<td>
+					<input type="text" class="large-text" id="bookapp_button_text_ar" name="bookapp_banner[button_text_ar]" value="<?php echo esc_attr( $button_text_ar ); ?>">
+					<p class="description">نص الزرار اللي يظهر على البنر. سيبه فاضي لو مفيش زرار.</p>
+				</td>
+			</tr>
+			<tr>
+				<th><label for="bookapp_button_text_en">نص الزرار إنجليزي</label></th>
+				<td>
+					<input type="text" class="large-text" id="bookapp_button_text_en" name="bookapp_banner[button_text_en]" value="<?php echo esc_attr( $button_text_en ); ?>">
+					<p class="description">لو فاضي هيرجع النص العربي للإنجليزي كمان.</p>
+				</td>
+			</tr>
+			<tr>
 				<th><label for="bookapp_action_type">actionType — لما المستخدم يدوس على البنر</label></th>
 				<td>
 					<select id="bookapp_action_type" name="bookapp_banner[action_type]">
@@ -113,7 +130,7 @@ class BookApp_API_Banners {
 				<th><label for="bookapp_action_target">actionTarget — الـ ID أو الرابط</label></th>
 				<td>
 					<input type="text" class="large-text" id="bookapp_action_target" name="bookapp_banner[action_target]" value="<?php echo esc_attr( $action_id ); ?>">
-					<p class="description">ID التصنيف / الوسم / المنتج / المؤلف / دار النشر — أو الرابط الكامل (https://...) لو اخترت actionType = url. سيبه فاضي لو بدون أكشن.</p>
+					<p class="description">ID التصنيف / الوسم / البراند / المنتج / المؤلف / دار النشر — أو الرابط الكامل (https://...) لو اخترت actionType = url. سيبه فاضي لو بدون أكشن.</p>
 				</td>
 			</tr>
 		</table>
@@ -148,6 +165,8 @@ class BookApp_API_Banners {
 		update_post_meta( $post_id, '_bookapp_title_en', sanitize_text_field( $in['title_en'] ?? '' ) );
 		update_post_meta( $post_id, '_bookapp_subtitle_ar', sanitize_textarea_field( $in['subtitle_ar'] ?? '' ) );
 		update_post_meta( $post_id, '_bookapp_subtitle_en', sanitize_textarea_field( $in['subtitle_en'] ?? '' ) );
+		update_post_meta( $post_id, '_bookapp_button_text_ar', sanitize_text_field( $in['button_text_ar'] ?? '' ) );
+		update_post_meta( $post_id, '_bookapp_button_text_en', sanitize_text_field( $in['button_text_en'] ?? '' ) );
 		update_post_meta( $post_id, '_bookapp_action_type', $action_type );
 		update_post_meta( $post_id, '_bookapp_action_target', BookApp_API_Home_V2::sanitize_action_target( $action_type, $in['action_target'] ?? '' ) );
 	}
@@ -217,15 +236,18 @@ class BookApp_API_Banners {
 	}
 
 	public static function item( $post, $lang ) {
-		$title_en    = (string) get_post_meta( $post->ID, '_bookapp_title_en', true );
-		$subtitle_ar = (string) get_post_meta( $post->ID, '_bookapp_subtitle_ar', true );
-		$subtitle_en = (string) get_post_meta( $post->ID, '_bookapp_subtitle_en', true );
-		$image       = get_the_post_thumbnail_url( $post, 'full' );
+		$title_en       = (string) get_post_meta( $post->ID, '_bookapp_title_en', true );
+		$subtitle_ar    = (string) get_post_meta( $post->ID, '_bookapp_subtitle_ar', true );
+		$subtitle_en    = (string) get_post_meta( $post->ID, '_bookapp_subtitle_en', true );
+		$button_text_ar = (string) get_post_meta( $post->ID, '_bookapp_button_text_ar', true );
+		$button_text_en = (string) get_post_meta( $post->ID, '_bookapp_button_text_en', true );
+		$image          = get_the_post_thumbnail_url( $post, 'full' );
 
 		return array(
 			'id'           => (int) $post->ID,
 			'title'        => ( 'en' === $lang && '' !== $title_en ) ? $title_en : $post->post_title,
 			'subtitle'     => ( 'en' === $lang && '' !== $subtitle_en ) ? $subtitle_en : $subtitle_ar,
+			'button_text'  => ( 'en' === $lang && '' !== $button_text_en ) ? $button_text_en : $button_text_ar,
 			'imageUrl'     => $image ? $image : '',
 			'actionType'   => (string) get_post_meta( $post->ID, '_bookapp_action_type', true ),
 			'actionTarget' => (string) get_post_meta( $post->ID, '_bookapp_action_target', true ),

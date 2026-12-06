@@ -26,6 +26,8 @@
 
 @lang = ar
 @productId = 47691
+@categoryId = 187
+@brandId = 5632
 @orderId = 1
 
 # بعد login انسخ token هنا، أو استخدم {{login.response.body.token}}
@@ -83,15 +85,33 @@ X-BookApp-Guest: {{guest}}
 
 ### Home V2 — الهوم الجديدة (كومبوننتس مرتبة من BookApp → Home Builder)
 # الرد: { lang, components: [ { component, data } ] }
-# الأنواع: announcement / banners / component_ids / products_section / call_to_action
+# الأنواع: announcement / banners / component_ids / products_section / recently_viewed_products / call_to_action
+# banners[].button_text: نص الزرار حسب اللغة (لو الإنجليزي فاضي يرجع العربي)
+# recently_viewed_products: بيرجّع الكونفيج بس (title/button_text/action_type/action_target/limit) من غير products — الأب بيجيب آخر المنتجات المشاهدة عنده
 # actionType: category | tag | product | author | publisher | url | ""
 # actionTarget: ID كنص، أو الرابط الكامل لو actionType=url
+# Cache (1.3.6+): server transient ~10m per lang; response header X-BookApp-Cache: HIT|MISS
+# Wishlist/compare flags patched per request without rebuilding the catalog
 GET {{base}}/bookapp/v2/home?lang={{lang}}
 Accept: application/json
 X-BookApp-Guest: {{guest}}
 
 ### Home V2 — إنجليزي
 GET {{base}}/bookapp/v2/home?lang=en
+Accept: application/json
+
+### Product Layout — شاشة المنتجات (سيكشنات منتجات فقط — BookApp → Product Builder)
+# نفس فكرة الهوم V2. الأنواع: products_section + recently_viewed_products.
+# الرد: { lang, components: [ { component, data } ] }
+# recently_viewed_products: بيرجّع الكونفيج بس من غير products — الأب بيجيب آخر المنتجات المشاهدة عنده
+# الترتيب/الإضافة/الحذف/التفعيل من ووردبريس → BookApp → Product Builder.
+# Cache (1.3.6+): same as home v2 — X-BookApp-Cache: HIT|MISS
+GET {{base}}/bookapp/v2/product-layout?lang={{lang}}
+Accept: application/json
+X-BookApp-Guest: {{guest}}
+
+### Product Layout — إنجليزي
+GET {{base}}/bookapp/v2/product-layout?lang=en
 Accept: application/json
 
 ### Page — سياسة الخصوصية
@@ -119,8 +139,7 @@ X-BookApp-Guest: {{guest}}
 
 {
   "username": "{{username}}",
-  "password": "{{password}}",
-  "expires_in": 2592000
+  "password": "{{password}}"
 }
 
 ### Register (غير الإيميل قبل التشغيل عشان متكررش حساب)
@@ -221,8 +240,132 @@ Authorization: Bearer {{token}}
 }
 
 ###############################################################################
+# 2b) FCM device tokens — bookapp (JWT)
+###############################################################################
+
+### FCM — list device tokens (JWT)
+GET {{bookapp}}/devices/fcm
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### FCM — register device token (JWT)
+POST {{bookapp}}/devices/fcm
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{token}}
+X-BookApp-Platform: android
+
+{
+  "token": "PASTE_FCM_DEVICE_TOKEN",
+  "platform": "android"
+}
+
+### FCM — unregister device token (JWT)
+DELETE {{bookapp}}/devices/fcm
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{token}}
+
+{
+  "token": "PASTE_FCM_DEVICE_TOKEN"
+}
+
+### Web Push — public VAPID key
+GET {{bookapp}}/devices/web-push
+Accept: application/json
+
+### Web Push — register browser subscription (JWT)
+POST {{bookapp}}/devices/web-push
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{token}}
+
+{
+  "endpoint": "https://fcm.googleapis.com/fcm/send/PASTE",
+  "keys": {
+    "p256dh": "PASTE",
+    "auth": "PASTE"
+  }
+}
+
+### Web Push — unregister browser subscription (JWT)
+DELETE {{bookapp}}/devices/web-push
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{token}}
+
+{
+  "endpoint": "https://fcm.googleapis.com/fcm/send/PASTE"
+}
+
+### FCM — register without JWT (401)
+POST {{bookapp}}/devices/fcm
+Content-Type: application/json
+Accept: application/json
+
+{
+  "token": "should-fail-without-jwt"
+}
+
+###############################################################################
+# 2c) User notification inbox — bookapp (JWT)
+###############################################################################
+
+### Notifications — list (JWT)
+GET {{bookapp}}/notifications?page=1&per_page=20
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### Notifications — list unread only
+GET {{bookapp}}/notifications?unread=1
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### Notifications — unread count (badge)
+GET {{bookapp}}/notifications/unread-count
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### Notifications — get one
+GET {{bookapp}}/notifications/1
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### Notifications — mark one as read
+POST {{bookapp}}/notifications/1/read
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{token}}
+
+{}
+
+### Notifications — mark all as read
+POST {{bookapp}}/notifications/read-all
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{token}}
+
+{}
+
+### Notifications — without JWT (401)
+GET {{bookapp}}/notifications
+Accept: application/json
+
+###############################################################################
 # 3) CATALOG — bookapp
 ###############################################################################
+
+### Catalog filters — brands inside a category (with counts)
+GET {{bookapp}}/catalog/filters?category={{categoryId}}
+Accept: application/json
+
+### Catalog filters — all brands (with counts)
+GET {{bookapp}}/catalog/filters
+Accept: application/json
+
+### Store API — products in category filtered by brand
+GET {{store}}/products?category={{categoryId}}&brand={{brandId}}&per_page=20&page=1&lang={{lang}}
+Accept: application/json
 
 ### Product detail (related + reviews + wishlist flags)
 # attributes = الصفات الظاهرة على صفحة المنتج (pa_writer / pa_publisher / pa_size …)
@@ -423,6 +566,7 @@ Accept: application/json
 ###############################################################################
 
 ### Products list (المتوفر فقط — نفاد المخزون متشال)
+# name والنصوص التانية يونيكود: "عنوان – مؤلف" مش &#8211;
 GET {{store}}/products?per_page=20&page=1&search=&lang={{lang}}
 Accept: application/json
 
@@ -611,3 +755,34 @@ Cart-Token: {{cartToken}}
 GET {{store}}/order/{{orderId}}
 Accept: application/json
 Cart-Token: {{cartToken}}
+
+###############################################################################
+# AI / Search (تحت التجربة: JWT لإيميل متسجل في AI Setting)
+# حط توكن حساب التجربة هنا محليًا، من غير commit
+###############################################################################
+@aiToken =
+
+### AI status
+GET {{bookapp}}/ai/status
+Authorization: Bearer {{aiToken}}
+
+### Search
+GET {{bookapp}}/search?q=نجيب&page=1&per_page=20
+Authorization: Bearer {{aiToken}}
+
+### Search newest by author
+GET {{bookapp}}/search?author=1&sort=newest
+Authorization: Bearer {{aiToken}}
+
+### Search without access -> 404
+GET {{bookapp}}/search?q=test
+
+### AI chat
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "عاوز روايات لنجيب محفوظ",
+  "history": []
+}

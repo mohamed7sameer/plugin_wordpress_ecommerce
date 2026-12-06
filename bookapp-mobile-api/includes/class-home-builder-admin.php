@@ -37,8 +37,9 @@ class BookApp_API_Home_Builder_Admin {
 		wp_enqueue_style( 'wp-color-picker' );
 		wp_enqueue_style( 'bookapp-admin', BOOKAPP_API_URL . 'assets/admin.css', array( 'wp-color-picker' ), BOOKAPP_API_VERSION );
 		wp_enqueue_style( 'bookapp-home-builder', BOOKAPP_API_URL . 'assets/home-builder.css', array( 'bookapp-admin' ), BOOKAPP_API_VERSION );
+		BookApp_API_Admin_Picker::enqueue();
 		wp_enqueue_script( 'bookapp-admin', BOOKAPP_API_URL . 'assets/admin.js', array( 'jquery', 'wp-color-picker' ), BOOKAPP_API_VERSION, true );
-		wp_enqueue_script( 'bookapp-home-builder', BOOKAPP_API_URL . 'assets/home-builder.js', array( 'jquery', 'jquery-ui-sortable' ), BOOKAPP_API_VERSION, true );
+		wp_enqueue_script( 'bookapp-home-builder', BOOKAPP_API_URL . 'assets/home-builder.js', array( 'jquery', 'jquery-ui-sortable', 'bookapp-admin-picker' ), BOOKAPP_API_VERSION, true );
 	}
 
 	private static function labels() {
@@ -48,12 +49,14 @@ class BookApp_API_Home_Builder_Admin {
 				'banners'          => 'بنرات (banners)',
 				'component_ids'    => 'كروت بالـ IDs (component_ids)',
 				'products_section' => 'سلايدر منتجات (products_section)',
+				'recently_viewed_products' => 'آخر المنتجات المشاهدة (recently_viewed_products)',
 				'call_to_action'   => 'دعوة لإجراء (call_to_action)',
 			),
 			'actions' => array(
 				''          => 'بدون أكشن',
 				'category'  => 'تصنيف (category)',
 				'tag'       => 'وسم (tag)',
+				'brand'     => 'براند (brand)',
 				'product'   => 'منتج (product)',
 				'author'    => 'مؤلف (author)',
 				'publisher' => 'دار نشر (publisher)',
@@ -65,6 +68,7 @@ class BookApp_API_Home_Builder_Admin {
 				'featured'  => 'المميز (featured)',
 				'category'  => 'تصنيف (category)',
 				'tag'       => 'وسم (tag)',
+				'brand'     => 'براند (brand)',
 				'author'    => 'مؤلف (author)',
 				'publisher' => 'دار نشر (publisher)',
 				'product'   => 'منتج واحد (product)',
@@ -106,6 +110,9 @@ class BookApp_API_Home_Builder_Admin {
 		}
 
 		update_option( BookApp_API_Home_V2::OPTION, $components, false );
+		if ( class_exists( 'BookApp_API_Response_Cache' ) ) {
+			BookApp_API_Response_Cache::flush_all();
+		}
 		add_settings_error( 'bookapp_home_builder', 'saved', 'تم حفظ الهوم الجديدة. جرّب <code>GET /wp-json/bookapp/v2/home</code> — ولو الرد قديم امسح الكاش.', 'updated' );
 	}
 
@@ -151,6 +158,21 @@ class BookApp_API_Home_Builder_Admin {
 						'en' => sanitize_text_field( $row['button_en'] ?? '' ),
 					),
 					'sort_by'       => self::valid_action( $row['sort_by'] ?? 'newest', BookApp_API_Home_V2::sorts(), 'newest' ),
+					'action_type'   => self::valid_action( $row['action_type'] ?? 'all', BookApp_API_Home_V2::product_sources(), 'all' ),
+					'action_target' => self::digits( $row['action_target'] ?? '' ),
+					'limit'         => max( 1, min( 24, absint( $row['limit'] ?? 10 ) ) ),
+				);
+
+			case 'recently_viewed_products':
+				return array(
+					'title'         => array(
+						'ar' => sanitize_text_field( $row['title_ar'] ?? '' ),
+						'en' => sanitize_text_field( $row['title_en'] ?? '' ),
+					),
+					'button'        => array(
+						'ar' => sanitize_text_field( $row['button_ar'] ?? '' ),
+						'en' => sanitize_text_field( $row['button_en'] ?? '' ),
+					),
 					'action_type'   => self::valid_action( $row['action_type'] ?? 'all', BookApp_API_Home_V2::product_sources(), 'all' ),
 					'action_target' => self::digits( $row['action_target'] ?? '' ),
 					'limit'         => max( 1, min( 24, absint( $row['limit'] ?? 10 ) ) ),
@@ -297,7 +319,7 @@ class BookApp_API_Home_Builder_Admin {
 						self::field_textarea( $name . '[text_ar]', 'النص عربي', $data['text']['ar'] ?? '' );
 						self::field_textarea( $name . '[text_en]', 'النص إنجليزي', $data['text']['en'] ?? '' );
 						self::field_select( $name . '[action_type]', 'actionType', $labels['actions'], $data['action_type'] ?? '' );
-						self::field_text( $name . '[action_target]', 'actionTarget (ID أو رابط)', $data['action_target'] ?? '', 'ID للتصنيف/المنتج/... أو الرابط الكامل لو actionType = url.' );
+						BookApp_API_Admin_Picker::render_action_target_field( $name . '[action_target]', $data['action_type'] ?? '', $data['action_target'] ?? '', 'nav' );
 						break;
 
 					case 'banners':
@@ -310,7 +332,7 @@ class BookApp_API_Home_Builder_Admin {
 						self::field_text( $name . '[button_ar]', 'نص الزرار عربي', $data['button']['ar'] ?? '' );
 						self::field_text( $name . '[button_en]', 'نص الزرار إنجليزي', $data['button']['en'] ?? '' );
 						self::field_select( $name . '[action_type]', 'نوع العناصر (actionType)', array_intersect_key( $labels['actions'], array_flip( BookApp_API_Home_V2::entity_types() ) ), $data['action_type'] ?? 'category' );
-						self::field_text( $name . '[ids]', 'الـ IDs (مفصولة بفاصلة)', implode( ',', array_map( 'absint', (array) ( $data['ids'] ?? array() ) ) ), 'لو النوع category وسيبتها فاضية → بيرجع كل التصنيفات الرئيسية.' );
+						self::field_text( $name . '[ids]', 'الـ IDs (مفصولة بفاصلة)', implode( ',', array_map( 'absint', (array) ( $data['ids'] ?? array() ) ) ), 'فاضي + category → كل التصنيفات الرئيسية. فاضي + brand → كل البراندات اللي فيها منتجات.' );
 						self::field_image( $name . '[default_image]', 'صورة افتراضية', $data['default_image'] ?? '' );
 						break;
 
@@ -321,8 +343,18 @@ class BookApp_API_Home_Builder_Admin {
 						self::field_text( $name . '[button_en]', 'نص الزرار إنجليزي', $data['button']['en'] ?? '' );
 						self::field_select( $name . '[sort_by]', 'الترتيب (sort_by)', $labels['sorts'], $data['sort_by'] ?? 'newest' );
 						self::field_select( $name . '[action_type]', 'المصدر (action_type)', $labels['sources'], $data['action_type'] ?? 'all' );
-						self::field_number( $name . '[action_target]', 'action_target (ID)', $data['action_target'] ?? '', 'مطلوب مع category/tag/author/publisher/product. مش محتاجه مع all/sale/featured.' );
+						BookApp_API_Admin_Picker::render_action_target_field( $name . '[action_target]', $data['action_type'] ?? 'all', $data['action_target'] ?? '', 'source' );
 						self::field_number( $name . '[limit]', 'عدد المنتجات', $data['limit'] ?? 10, 'من 1 لـ 24.' );
+						break;
+
+					case 'recently_viewed_products':
+						self::field_text( $name . '[title_ar]', 'العنوان عربي', $data['title']['ar'] ?? '' );
+						self::field_text( $name . '[title_en]', 'العنوان إنجليزي', $data['title']['en'] ?? '' );
+						self::field_text( $name . '[button_ar]', 'نص الزرار عربي', $data['button']['ar'] ?? '' );
+						self::field_text( $name . '[button_en]', 'نص الزرار إنجليزي', $data['button']['en'] ?? '' );
+						self::field_select( $name . '[action_type]', 'المصدر (action_type)', $labels['sources'], $data['action_type'] ?? 'all' );
+						BookApp_API_Admin_Picker::render_action_target_field( $name . '[action_target]', $data['action_type'] ?? 'all', $data['action_target'] ?? '', 'source' );
+						self::field_number( $name . '[limit]', 'عدد المنتجات', $data['limit'] ?? 10, 'من 1 لـ 24. الـ API بيرجّع الكونفيج بس — الأب بيجيب آخر المنتجات المشاهدة عنده.' );
 						break;
 
 					case 'call_to_action':
@@ -333,7 +365,7 @@ class BookApp_API_Home_Builder_Admin {
 						self::field_text( $name . '[button_ar]', 'نص الزرار عربي', $data['button']['ar'] ?? '' );
 						self::field_text( $name . '[button_en]', 'نص الزرار إنجليزي', $data['button']['en'] ?? '' );
 						self::field_select( $name . '[action_type]', 'actionType', $labels['actions'], $data['action_type'] ?? '' );
-						self::field_text( $name . '[action_target]', 'actionTarget (ID أو رابط)', $data['action_target'] ?? '', 'ID للتصنيف/المنتج/... أو الرابط الكامل لو actionType = url.' );
+						BookApp_API_Admin_Picker::render_action_target_field( $name . '[action_target]', $data['action_type'] ?? '', $data['action_target'] ?? '', 'nav' );
 						break;
 				}
 				?>

@@ -124,7 +124,7 @@ class BookApp_API_Home {
 				continue;
 			}
 			// سيكشن مرتبط بتيرم مخفي من التطبيق → يتشال من الهوم.
-			if ( in_array( $section['source'] ?? '', array( 'category', 'tag', 'author' ), true )
+			if ( in_array( $section['source'] ?? '', array( 'category', 'tag', 'brand', 'author' ), true )
 				&& ! empty( $section['term_id'] )
 				&& BookApp_API_Visibility::is_term_hidden( (int) $section['term_id'] ) ) {
 				continue;

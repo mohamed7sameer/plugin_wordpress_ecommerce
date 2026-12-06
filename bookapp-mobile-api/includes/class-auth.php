@@ -90,8 +90,8 @@ class BookApp_API_Auth {
 		return $payload;
 	}
 
-	public static function issue_token( $user_id, $expires_in = 2592000 ) {
-		$expires_in = max( 3600, min( 2592000, (int) $expires_in ) );
+	public static function issue_token( $user_id, $expires_in = YEAR_IN_SECONDS ) {
+		$expires_in = YEAR_IN_SECONDS;
 		$request    = new WP_REST_Request( 'POST', '/jwt-auth/v1/token' );
 		$request->set_header( 'Content-Type', 'application/json' );
 		$request->set_body(

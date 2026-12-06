@@ -21,6 +21,9 @@ jQuery(function ($) {
     }
     var $row = $(tmpl.replace(/__i__/g, nextIndex++));
     $list.append($row);
+    if (typeof window.bookappInitActionTargets === "function") {
+      window.bookappInitActionTargets($row);
+    }
     $row.find("input, textarea, select").first().trigger("focus");
   });
 

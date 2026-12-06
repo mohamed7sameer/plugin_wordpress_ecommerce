@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BookApp — Product Layout (شاشة المنتجات)</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #fff;
+      --ink: #122033;
+      --muted: #5b6b7c;
+      --line: #e4e9ef;
+      --blue: #1d4ed8;
+      --blue-soft: #e8eefc;
+      --get: #0f766e;
+      --shadow: 0 10px 30px rgba(18, 32, 51, .06);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font: 16px/1.7 "Segoe UI", Tahoma, Arial, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+    }
+    header {
+      background: #0f2744;
+      color: #fff;
+      padding: 28px 20px 22px;
+    }
+    header .wrap, main, footer .wrap { max-width: 1080px; margin: 0 auto; }
+    header h1 { margin: 0 0 6px; font-size: 28px; }
+    header p { margin: 0; color: #c9d6e6; }
+    .base {
+      display: inline-block;
+      margin-top: 14px;
+      background: #16355a;
+      color: #dbeafe;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-family: Consolas, monospace;
+      font-size: 14px;
+      direction: ltr;
+    }
+    main { padding: 0 20px; }
+    nav.toc {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin: 20px 0;
+      box-shadow: var(--shadow);
+    }
+    nav.toc a { color: var(--blue); text-decoration: none; }
+    nav.toc ul { margin: 8px 0 0; padding-right: 18px; }
+    section { margin: 28px 0 40px; }
+    h2 { margin: 0 0 8px; font-size: 22px; }
+    h3 { margin: 18px 0 8px; font-size: 17px; }
+    .lead { color: var(--muted); margin: 0 0 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      margin: 12px 0;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card-head {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      background: #fbfcfe;
+    }
+    .method {
+      font: 700 12px/1 Consolas, monospace;
+      color: #fff;
+      padding: 5px 8px;
+      border-radius: 6px;
+      min-width: 64px;
+      text-align: center;
+    }
+    .GET { background: var(--get); }
+    .path {
+      font-family: Consolas, "Courier New", monospace;
+      direction: ltr;
+      text-align: left;
+      flex: 1;
+      word-break: break-all;
+    }
+    .auth {
+      font-size: 12px;
+      background: var(--blue-soft);
+      color: #1e3a8a;
+      padding: 4px 8px;
+      border-radius: 999px;
+    }
+    .auth.guest { background: #ecfdf3; color: #166534; }
+    .comp-tag {
+      font: 700 13px/1 Consolas, monospace;
+      background: #eef2ff;
+      color: #3730a3;
+      padding: 5px 10px;
+      border-radius: 6px;
+      direction: ltr;
+    }
+    .card-body { padding: 14px; }
+    .card-body p { margin: 0 0 10px; }
+    pre, code {
+      font-family: Consolas, "Courier New", monospace;
+      direction: ltr;
+      text-align: left;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 12px;
+      border-radius: 10px;
+      overflow: auto;
+      font-size: 13px;
+      margin: 8px 0 0;
+    }
+    .ex-label {
+      margin: 14px 0 0;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .03em;
+    }
+    .ex-label.req { color: #1d4ed8; }
+    .ex-label.res { color: #0f766e; }
+    .card-body > .ex-label:first-child { margin-top: 0; }
+    table { width: 100%; border-collapse: collapse; margin: 8px 0 0; }
+    th, td { border-bottom: 1px solid var(--line); padding: 8px; text-align: right; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 13px; }
+    .note {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      padding: 12px 14px;
+      border-radius: 10px;
+      margin: 12px 0;
+    }
+    .warn {
+      background: #fde8e8;
+      border: 1px solid #f5b5b5;
+      padding: 12px 14px;
+      border-radius: 10px;
+      margin: 12px 0;
+      color: #7f1d1d;
+    }
+    .ok {
+      background: #ecfdf3;
+      border: 1px solid #86efac;
+      padding: 12px 14px;
+      border-radius: 10px;
+      margin: 12px 0;
+      color: #14532d;
+    }
+    .steps { counter-reset: step; list-style: none; padding: 0; margin: 0; }
+    .steps li {
+      counter-increment: step;
+      position: relative;
+      padding: 12px 14px 12px 52px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      margin: 8px 0;
+      background: #fbfcfe;
+    }
+    .steps li::before {
+      content: counter(step);
+      position: absolute;
+      right: 14px;
+      top: 12px;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: #e8eefc;
+      color: #1d4ed8;
+      font-weight: 700;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    footer { padding: 24px 20px 40px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>BookApp — Product Layout</h1>
+      <p>توثيق شاشة المنتجات (كومبوننتس) للأب — كل اللي مبرمج الموبايل محتاجه لرسم شاشة المنتجات. آخر تحديث: 18 سبتمبر 2026.</p>
+      <div class="base">GET https://books.ay7aaga.com/wp-json/bookapp/v2/product-layout</div>
+    </div>
+  </header>
+
+  <main>
+    <nav class="toc">
+      <strong>الأقسام</strong>
+      <ul>
+        <li><a href="#overview">نظرة عامة</a></li>
+        <li><a href="#request">الطلب — Endpoint والهيدرز</a></li>
+        <li><a href="#envelope">شكل الرد وقواعده</a></li>
+        <li><a href="#components">أنواع الكومبوننتس</a></li>
+        <li><a href="#recently">recently_viewed_products — مهم جدًا</a></li>
+        <li><a href="#render">كيف ترسم الشاشة في الأب</a></li>
+        <li><a href="#actions">الأكشنز — action_type / action_target</a></li>
+        <li><a href="#product-card">كارت المنتج</a></li>
+        <li><a href="#dashboard">الإدارة من الداشبورد</a></li>
+        <li><a href="#full-example">مثال رد كامل</a></li>
+      </ul>
+    </nav>
+
+    <section id="overview">
+      <h2>نظرة عامة</h2>
+      <p class="lead">شاشة المنتجات عبارة عن <strong>مصفوفة كومبوننتس مرتبة</strong> — نفس فكرة الهوم الجديدة (<code>bookapp/v2/home</code>) بالظبط، لكن للشاشة دي فقط.</p>
+      <ul>
+        <li>كل عنصر شكله: <code>{ "component": "النوع", "data": { ... } }</code>.</li>
+        <li>الأنواع الحالية 2: <code>products_section</code> · <code>recently_viewed_products</code>.</li>
+        <li>نفس النوع ممكن يتكرر أكتر من مرة (مثلًا 3 سلايدرز ورا بعض بإعدادات مختلفة).</li>
+        <li>الترتيب والإضافة والحذف والتفعيل كله من ووردبريس → <strong>BookApp → Product Builder</strong>.</li>
+        <li>التخزين منفصل تمامًا عن الهوم — تعديل الشاشة دي مش بيأثر على <code>/v2/home</code>.</li>
+      </ul>
+      <div class="note">
+        <strong>فرق مهم عن الهوم:</strong>
+        <ul style="margin:8px 0 0;padding-right:18px">
+          <li><code>products_section</code> → الـ API بيرجع كروت المنتجات جاهزة في <code>data.products</code>.</li>
+          <li><code>recently_viewed_products</code> → الـ API بيرجع <strong>الكونفيج بس</strong> (من غير <code>products</code>). الأب هو اللي بيجيب آخر المنتجات المشاهدة من عنده (local storage / cache) ويعرضها حسب <code>limit</code> والفلاتر.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="request">
+      <h2>الطلب</h2>
+      <article class="card">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v2/product-layout</span>
+          <span class="auth guest">عام — من غير توكن</span>
+        </div>
+        <div class="card-body">
+          <table>
+            <tr><th>باراميتر / هيدر</th><th>القيمة</th><th>ملاحظات</th></tr>
+            <tr><td dir="ltr"><code>?lang=</code></td><td dir="ltr"><code>ar</code> | <code>en</code></td><td>لغة العناوين والأزرار. لو مش مبعوتة بيتقرأ <code>Accept-Language</code>، والافتراضي عربي. لو الترجمة الإنجليزية فاضية بيرجع العربي.</td></tr>
+            <tr><td dir="ltr"><code>X-BookApp-Guest</code></td><td>توكن الزائر من <code>/bootstrap</code></td><td>اختياري — عشان <code>in_wishlist</code> / <code>in_compare</code> على كروت <code>products_section</code>.</td></tr>
+            <tr><td dir="ltr"><code>Authorization: Bearer ...</code></td><td>JWT بعد تسجيل الدخول</td><td>اختياري — نفس الغرض للمستخدم المسجّل.</td></tr>
+          </table>
+          <p class="ex-label req">Request</p>
+          <pre>GET https://books.ay7aaga.com/wp-json/bookapp/v2/product-layout?lang=ar
+Accept: application/json
+X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
+        </div>
+      </article>
+    </section>
+
+    <section id="envelope">
+      <h2>شكل الرد وقواعده</h2>
+      <article class="card">
+        <div class="card-body">
+          <p class="ex-label res">Response 200 — الغلاف</p>
+<pre>{
+  "lang": "ar",
+  "components": [
+    { "component": "products_section",         "data": { ... } },
+    { "component": "recently_viewed_products", "data": { ... } },
+    { "component": "products_section",         "data": { ... } }
+  ]
+}</pre>
+          <h3>قواعد للأب</h3>
+          <ul>
+            <li><strong>الترتيب ملزم:</strong> ارسم الكومبوننتس بنفس ترتيب المصفوفة.</li>
+            <li><strong>الكومبوننت المعطّل من الداشبورد مش بيرجع أصلًا</strong> — مفيش حقل <code>enabled</code> في الرد.</li>
+            <li><strong>«مخفي من التطبيق»:</strong> لو السيكشن مربوط بتيرم مخفي، الكومبوننت كله بيختفي من الرد.</li>
+            <li><strong>نوع مش معروف؟ تجاهله.</strong> ممكن نضيف أنواع جديدة — الأب القديم يعدّيها من غير ما يقع.</li>
+            <li>في <code>products_section</code>: لو <code>products</code> فاضية → متتعرضش السيكشن ده.</li>
+            <li>في <code>recently_viewed_products</code>: لو مفيش منتجات مشاهدة محليًا عند الأب → متتعرضش السيكشن ده (حتى لو الكونفيج موجود).</li>
+          </ul>
+        </div>
+      </article>
+    </section>
+
+    <section id="components">
+      <h2>أنواع الكومبوننتس</h2>
+
+      <!-- products_section -->
+      <article class="card">
+        <div class="card-head">
+          <span class="comp-tag">products_section</span>
+          <span>سلايدر منتجات — الداتا جاهزة من الـ API</span>
+        </div>
+        <div class="card-body">
+          <table>
+            <tr><th>حقل</th><th>النوع</th><th>الوصف</th></tr>
+            <tr><td dir="ltr"><code>title</code></td><td>نص</td><td>عنوان السيكشن حسب اللغة</td></tr>
+            <tr><td dir="ltr"><code>button_text</code></td><td>نص</td><td>نص زرار «عرض الكل»</td></tr>
+            <tr><td dir="ltr"><code>sort_by</code></td><td>نص</td><td>ترتيب المنتجات — شوف الجدول تحت</td></tr>
+            <tr><td dir="ltr"><code>action_type</code></td><td>نص</td><td>مصدر المنتجات — شوف الجدول تحت</td></tr>
+            <tr><td dir="ltr"><code>action_target</code></td><td>نص</td><td>ID الترم/المنتج — مطلوب مع category/tag/author/publisher/product، وفاضي مع all/sale/featured</td></tr>
+            <tr><td dir="ltr"><code>limit</code></td><td>رقم</td><td>عدد المنتجات (1–24، الافتراضي 10)</td></tr>
+            <tr><td dir="ltr"><code>products</code></td><td>[]</td><td>كروت منتجات كاملة — شوف <a href="#product-card">كارت المنتج</a>. متوفرة في المخزون بس</td></tr>
+          </table>
+
+          <h3>قيم action_type (المصدر)</h3>
+          <table>
+            <tr><th dir="ltr">القيمة</th><th>المنتجات اللي بترجع</th></tr>
+            <tr><td dir="ltr"><code>all</code></td><td>كل المتجر (بالترتيب المختار)</td></tr>
+            <tr><td dir="ltr"><code>sale</code></td><td>المنتجات المخفّضة</td></tr>
+            <tr><td dir="ltr"><code>featured</code></td><td>المنتجات المميزة (⭐ في ووكومرس)</td></tr>
+            <tr><td dir="ltr"><code>category</code> / <code>tag</code> / <code>author</code> / <code>publisher</code></td><td>منتجات الترم اللي في <code>action_target</code></td></tr>
+            <tr><td dir="ltr"><code>product</code></td><td>منتج واحد بعينه (الـ ID في <code>action_target</code>)</td></tr>
+          </table>
+
+          <h3>قيم sort_by</h3>
+          <table>
+            <tr><th dir="ltr">القيمة</th><th>الترتيب</th></tr>
+            <tr><td dir="ltr"><code>newest</code></td><td>الأحدث أولًا (الافتراضي)</td></tr>
+            <tr><td dir="ltr"><code>oldest</code></td><td>الأقدم أولًا</td></tr>
+            <tr><td dir="ltr"><code>best_selling</code></td><td>الأكثر مبيعًا</td></tr>
+            <tr><td dir="ltr"><code>price_low_to_high</code></td><td>السعر تصاعدي</td></tr>
+            <tr><td dir="ltr"><code>price_high_to_low</code></td><td>السعر تنازلي</td></tr>
+          </table>
+
+          <p class="ex-label res">مثال</p>
+<pre>{
+  "component": "products_section",
+  "data": {
+    "title": "تخفيضات متجر كتب اي حاجة",
+    "button_text": "عرض الكل",
+    "sort_by": "newest",
+    "action_type": "sale",
+    "action_target": "",
+    "limit": 10,
+    "products": [
+      {
+        "id": 47691,
+        "name": "رواية العشيقة الذهبية للكاتبة انجيلا ويلس من روايات عبير",
+        "on_sale": true,
+        "is_in_stock": true,
+        "prices": {
+          "price": "45",
+          "regular_price": "50",
+          "sale_price": "45",
+          "currency_code": "EGP",
+          "currency_symbol": "EGP",
+          "currency_minor_unit": 0
+        },
+        "images": [{ "id": 47694, "src": "https://...jpg", "alt": "..." }],
+        "in_wishlist": false,
+        "in_compare": false
+      }
+    ]
+  }
+}</pre>
+          <p>زرار «عرض الكل»: افتح شاشة اللستة بنفس <code>action_type</code> / <code>action_target</code> (مثلًا <code>sale</code> → كل المخفّض، <code>category:198</code> → التصنيف 198).</p>
+        </div>
+      </article>
+
+      <!-- recently_viewed -->
+      <article class="card" id="recently-card">
+        <div class="card-head">
+          <span class="comp-tag">recently_viewed_products</span>
+          <span>آخر المنتجات المشاهدة — الكونفيج فقط</span>
+        </div>
+        <div class="card-body">
+          <div class="warn">
+            <strong>⚠️ مهم لمبرمج الموبايل:</strong> الكومبوننت ده <strong>مفيهوش مفتاح <code>products</code></strong>. الـ API بيرجع العنوان والزرار والفلاتر والـ <code>limit</code> بس. أنت اللي بتجيب آخر المنتجات المشاهدة من التخزين المحلي عند الأب وتعرضها.
+          </div>
+          <table>
+            <tr><th>حقل</th><th>النوع</th><th>الوصف</th></tr>
+            <tr><td dir="ltr"><code>title</code></td><td>نص</td><td>عنوان السيكشن حسب اللغة</td></tr>
+            <tr><td dir="ltr"><code>button_text</code></td><td>نص</td><td>نص زرار «عرض الكل»</td></tr>
+            <tr><td dir="ltr"><code>action_type</code></td><td>نص</td><td>فلتر اختياري على المشاهدات المحلية — نفس قيم مصدر <code>products_section</code></td></tr>
+            <tr><td dir="ltr"><code>action_target</code></td><td>نص</td><td>ID الترم/المنتج لو المصدر محتاج ID</td></tr>
+            <tr><td dir="ltr"><code>limit</code></td><td>رقم</td><td>أقصى عدد منتجات تعرضه من اللي اتشافوا (1–24)</td></tr>
+            <tr><td dir="ltr"><code>products</code></td><td>—</td><td class="warn" style="display:inline;padding:2px 8px;margin:0"><strong>غير موجود</strong> — عمدًا</td></tr>
+            <tr><td dir="ltr"><code>sort_by</code></td><td>—</td><td>غير موجود — الترتيب عند الأب = آخر مشاهدة أولًا</td></tr>
+          </table>
+
+          <p class="ex-label res">مثال رد من الـ API</p>
+<pre>{
+  "component": "recently_viewed_products",
+  "data": {
+    "title": "شاهدتها مؤخرًا",
+    "button_text": "عرض الكل",
+    "action_type": "all",
+    "action_target": "",
+    "limit": 10
+  }
+}</pre>
+
+          <h3>إيه اللي الأب بيعمله؟</h3>
+          <ol class="steps">
+            <li>لما المستخدم يفتح صفحة منتج → خزّن الـ <code>product_id</code> (وممكن كارت مختصر) في local storage / SecureStore، مع timestamp، من غير تكرار (لو اتشاف تاني حطه في الأول).</li>
+            <li>لما ترسم شاشة المنتجات وتلاقي كومبوننت <code>recently_viewed_products</code> → اقرأ الليستة المحلية.</li>
+            <li>طبّق <code>limit</code> (قصّ الليستة لآخر N).</li>
+            <li>لو <code>action_type</code> مش <code>all</code> (مثلًا <code>category</code> + <code>action_target</code>) → فلتر الليستة المحلية حسب الفلتر ده قبل العرض (لو عندك الداتا الكافية محليًا، أو رجّع كروت كاملة من <code>GET /bookapp/v1/products/{id}</code> / Store API).</li>
+            <li>لو الليستة فاضية بعد الفلتر → <strong>متتعرضش</strong> السيكشن أصلًا.</li>
+            <li>زرار «عرض الكل»: افتح شاشة «آخر المشاهدات» كاملة (كل اللي خزّنته محليًا).</li>
+          </ol>
+
+          <div class="ok">
+            <strong>مقترح تخزين محلي:</strong> مصفوفة IDs مرتبة (الأحدث أولًا)، حد أقصى معقول (مثلًا 50). لما تحتاج الكروت: اطلب المنتجات بالـ IDs من الـ API، أو خزّن كارت مختصر مع الـ ID وقت المشاهدة.
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section id="recently">
+      <h2>recently_viewed_products — ملخص سريع</h2>
+      <article class="card">
+        <div class="card-body">
+          <table>
+            <tr><th>السؤال</th><th>الإجابة</th></tr>
+            <tr><td>مين بيجيب المنتجات؟</td><td><strong>الأب</strong> من التخزين المحلي</td></tr>
+            <tr><td>الـ API بيرجع إيه؟</td><td><code>title</code> · <code>button_text</code> · <code>action_type</code> · <code>action_target</code> · <code>limit</code></td></tr>
+            <tr><td>في <code>products</code>؟</td><td><strong>لأ</strong></td></tr>
+            <tr><td>في <code>sort_by</code>؟</td><td><strong>لأ</strong> — الترتيب = آخر مشاهدة</td></tr>
+            <tr><td>لو مفيش مشاهدات؟</td><td>ماتعرضش السيكشن</td></tr>
+            <tr><td>نفس الكومبوننت موجود في الهوم؟</td><td>أيوه — نفس الشكل في <code>GET /bookapp/v2/home</code></td></tr>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section id="render">
+      <h2>كيف ترسم الشاشة في الأب</h2>
+      <article class="card">
+        <div class="card-body">
+          <p class="ex-label">Pseudocode</p>
+<pre>const res = await api.get('/bookapp/v2/product-layout?lang=' + lang)
+
+for (const item of res.components) {
+  switch (item.component) {
+
+    case 'products_section':
+      if (!item.data.products?.length) continue
+      renderProductSlider({
+        title: item.data.title,
+        button: item.data.button_text,
+        products: item.data.products,
+        onViewAll: () => openList(item.data.action_type, item.data.action_target),
+      })
+      break
+
+    case 'recently_viewed_products':
+      const local = getRecentlyViewedIds() // من local storage
+      const filtered = applyFilter(local, item.data.action_type, item.data.action_target)
+      const ids = filtered.slice(0, item.data.limit)
+      if (!ids.length) continue
+      const products = await resolveProductCards(ids) // من الكاش أو API
+      renderProductSlider({
+        title: item.data.title,
+        button: item.data.button_text,
+        products,
+        onViewAll: () => openRecentlyViewedScreen(),
+      })
+      break
+
+    default:
+      // نوع جديد مستقبلًا — تجاهل
+      break
+  }
+}</pre>
+        </div>
+      </article>
+    </section>
+
+    <section id="actions">
+      <h2>الأكشنز — action_type / action_target</h2>
+      <p class="lead">في الشاشة دي القيم دي بتحدد <strong>مصدر</strong> سيكشن المنتجات (مش أكشن ضغط على بنر). زرار «عرض الكل» بيفتح شاشة اللستة بنفس الفلتر:</p>
+      <article class="card">
+        <div class="card-body">
+          <table>
+            <tr><th dir="ltr">action_type</th><th dir="ltr">action_target</th><th>زرار «عرض الكل» يفتح</th></tr>
+            <tr><td dir="ltr"><code>all</code></td><td>فاضي</td><td>كل المنتجات</td></tr>
+            <tr><td dir="ltr"><code>sale</code></td><td>فاضي</td><td>كل المخفّض</td></tr>
+            <tr><td dir="ltr"><code>featured</code></td><td>فاضي</td><td>كل المميز</td></tr>
+            <tr><td dir="ltr"><code>category</code></td><td>ID تصنيف</td><td>منتجات التصنيف</td></tr>
+            <tr><td dir="ltr"><code>tag</code></td><td>ID وسم</td><td>منتجات الوسم</td></tr>
+            <tr><td dir="ltr"><code>author</code></td><td>ID مؤلف</td><td>منتجات المؤلف (<code>pa_writer</code>)</td></tr>
+            <tr><td dir="ltr"><code>publisher</code></td><td>ID دار نشر</td><td>منتجات الدار (<code>pa_publisher</code>)</td></tr>
+            <tr><td dir="ltr"><code>product</code></td><td>ID منتج</td><td>صفحة المنتج ده</td></tr>
+          </table>
+          <div class="note"><code>action_target</code> بيرجع <strong>نص</strong> (<code>"198"</code>) — حوّله رقم عندك قبل ما تستخدمه في الفلاتر.</div>
+        </div>
+      </article>
+    </section>
+
+    <section id="product-card">
+      <h2>كارت المنتج</h2>
+      <p class="lead">نفس شكل كارت المنتج في الهوم والمفضلة والمقارنة. أهم الحقول للأب:</p>
+      <article class="card">
+        <div class="card-body">
+<pre>{
+  "id": 47691,
+  "name": "رواية العشيقة الذهبية للكاتبة انجيلا ويلس من روايات عبير",
+  "on_sale": true,
+  "is_in_stock": true,
+  "prices": {
+    "price": "45",
+    "regular_price": "50",
+    "sale_price": "45",
+    "currency_code": "EGP",
+    "currency_symbol": "EGP",
+    "currency_minor_unit": 0
+  },
+  "images": [
+    { "id": 47694, "src": "https://books.ay7aaga.com/wp-content/uploads/...jpg", "alt": "..." }
+  ],
+  "attributes": [
+    {
+      "id": "pa_writer",
+      "name": "المؤلف",
+      "options": [{ "id": 3277, "name": "انجيلا توماس", "slug": "...", "image": null }]
+    },
+    {
+      "id": "pa_publisher",
+      "name": "الناشر",
+      "options": [{ "id": 5537, "name": "دار النحاس", "slug": "...", "image": null }]
+    }
+  ],
+  "in_wishlist": false,
+  "in_compare": false
+}</pre>
+          <table>
+            <tr><th>حقل</th><th>ملاحظات</th></tr>
+            <tr><td dir="ltr"><code>prices</code></td><td>كل القيم نصوص. <code>sale_price</code> فاضي = مفيش خصم. <code>currency_minor_unit: 0</code> = جنيه من غير كسور</td></tr>
+            <tr><td dir="ltr"><code>images[0].src</code></td><td>صورة الكارت</td></tr>
+            <tr><td dir="ltr"><code>attributes</code></td><td>المؤلف (<code>pa_writer</code>) والناشر (<code>pa_publisher</code>)</td></tr>
+            <tr><td dir="ltr"><code>in_wishlist</code> / <code>in_compare</code></td><td>حسب <code>X-BookApp-Guest</code> أو الـ JWT</td></tr>
+          </table>
+          <p>للتفاصيل الكاملة: شوف <a href="bookapp-home-docs.html#product-card">توثيق كارت المنتج في الهوم</a>.</p>
+        </div>
+      </article>
+    </section>
+
+    <section id="dashboard">
+      <h2>الإدارة من الداشبورد (للأدمن)</h2>
+      <article class="card">
+        <div class="card-body">
+          <table>
+            <tr><th>الصفحة</th><th>بتعمل إيه</th></tr>
+            <tr><td>ووردبريس → BookApp → <strong>Product Builder</strong></td><td>ترتيب شاشة المنتجات: إضافة <code>products_section</code> أو <code>recently_viewed_products</code>، سحب لإعادة الترتيب، تفعيل/تعطيل، مسح، حفظ</td></tr>
+            <tr><td>ووردبريس → BookApp → <strong>Home Builder</strong></td><td>نفس كومبوننت <code>recently_viewed_products</code> متاح كمان في الهوم — مستقل عن الشاشة دي</td></tr>
+          </table>
+          <div class="note">بعد أي تعديل لو الرد في الأب لسه قديم: امسح الكاش (WP-Optimize) وجرّب تاني.</div>
+        </div>
+      </article>
+    </section>
+
+    <section id="full-example">
+      <h2>مثال رد كامل (مقصّر)</h2>
+      <article class="card">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v2/product-layout?lang=ar</span>
+          <span class="auth guest">عام</span>
+        </div>
+        <div class="card-body">
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "lang": "ar",
+  "components": [
+    {
+      "component": "products_section",
+      "data": {
+        "title": "تخفيضات متجر كتب اي حاجة",
+        "button_text": "عرض الكل",
+        "sort_by": "newest",
+        "action_type": "sale",
+        "action_target": "",
+        "limit": 10,
+        "products": [ /* كروت منتجات كاملة */ ]
+      }
+    },
+    {
+      "component": "products_section",
+      "data": {
+        "title": "المنتجات المميزة",
+        "button_text": "عرض الكل",
+        "sort_by": "newest",
+        "action_type": "featured",
+        "action_target": "",
+        "limit": 10,
+        "products": [ /* ... */ ]
+      }
+    },
+    {
+      "component": "recently_viewed_products",
+      "data": {
+        "title": "شاهدتها مؤخرًا",
+        "button_text": "عرض الكل",
+        "action_type": "all",
+        "action_target": "",
+        "limit": 10
+      }
+    }
+  ]
+}</pre>
+          <div class="warn">لاحظ: آخر كومبوننت <strong>مفيهوش <code>products</code></strong> — الأب بيملاه من التخزين المحلي.</div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      BookApp Mobile API · Product Layout · 18 سبتمبر 2026 ·
+      <a href="bookapp-home-docs.html">توثيق الهوم</a> ·
+      <a href="bookapp-api-docs.html">الكتالوج الكامل</a>
+    </div>
+  </footer>
+</body>
+</html>

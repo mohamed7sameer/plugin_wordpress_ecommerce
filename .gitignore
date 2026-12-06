@@ -7,3 +7,12 @@ credential
 
 .tmp-notif-test/
 tmp-notif-test.sh
+google-drive-sa.json
+scripts/.drive-upload-cache
+google-drive-oauth-client.json
+google-drive-oauth-token.json
+google-drive-handoff-folder.json
+
+mobile-team-drive-handoff-SECRETS.html
+private/
+.ms-developer.local.json

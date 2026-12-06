@@ -17,7 +17,7 @@ The job of this project is a **mobile app API** (products, cart, wishlist, compa
 - **Languages:** Polylang — Arabic `ar` (default) + English `en`
 - **Hosting:** Hostinger — user `u281506410` / `186.242.129.217`. SSH alias `books_ay7aaga`. Not the ProTech cPanel box
 - **Cache:** WP-Optimize (`wp-optimize`) + Hostinger CDN — **purge after every change**
-- **Credentials:** WordPress, SSH, WP-CLI, and the Application Password live only in `credential`
+- **Credentials:** WordPress, SSH, WP-CLI, Application Password, and Google Drive handoff live only in `credential`
 - **API docs (keep in sync):** `bookapp-api-docs.html` + `bookapp-api.http` at the project root
 - **Auth token:** JWT from login, register, and password change lasts **1 year** (`31536000` seconds, `YEAR_IN_SECONDS`). `issue_token()` always uses that lifetime. A shorter `expires_in` from the app is ignored.
 
@@ -221,6 +221,7 @@ Product titles, categories, and CMS pages have translations. API responses for t
 | WP content (pages, media, users MCP covers) | WordPress MCP | Local files |
 | Cache / plugins / search-replace | WP-CLI over SSH | Theme file edits |
 | Server files, cron, PHP | SSH (Hostinger MCP only if asked) | Invented local files, ProTech cPanel MCP |
+| Mobile team handoff (`ابعت للتيم`) | Upload via `scripts/drive-handoff-upload.py` using Drive block in `credential` | Inventing folder IDs; committing Drive secrets; renaming to `done__` unless user said done |
 | WoodMart visual / CSS | User must ask; then child theme or WoodMart UI | Parent theme files |
 
 ---
@@ -284,9 +285,48 @@ Keep the two files aligned with each other and with the live API. Add or edit th
 
 ---
 
+---
+
+## Drive team handoff (`ابعت للتيم`)
+
+When the user says **ابعت للتيم**, **send to the team**, **handoff to mobile**, or equivalent:
+
+1. Identify the handoff artifact (usually a root `*-mobile-update-*.html` brief created in this turn or currently in focus).
+2. Read Drive settings from local `credential` (Google Drive handoff block). Do not invent folder IDs.
+3. Upload with:
+
+```bash
+python scripts/drive-handoff-upload.py "<path-to-file>"
+```
+
+4. Prefer the `beone-team` MCP tool `upload_brief` when that server is connected. Otherwise use the script below. Reply with the uploaded file URL and the project folder URL.
+5. Do **not** commit `credential`, OAuth/token JSON, or `google-drive-handoff-folder.json`.
+
+### Path + naming
+
+```
+devmarketeers / books_ay7aaga / pending__<basename>
+```
+
+- Project subfolder name = Flutter/mobile GitHub repo (`books_ay7aaga`). If that is missing from docs, fall back to the backend repo name.
+- Script creates the project subfolder when missing.
+- Mobile team renames `pending__` → `done__` when finished. The agent must **not** rename to `done__` unless the user explicitly says the mobile work is done.
+
+### Shared tool + credentials
+
+- Shared uploader / OAuth: `D:/freelance/beone/_tools/drive-handoff/`
+- Project wrapper: `scripts/drive-handoff-upload.py`
+- Secrets + folder IDs: local `credential` only (Google Drive handoff block)
+- Mobile-dev guide (also on Drive): `mobile-team-drive-handoff.html`
+- Cursor rule (local): `.cursor/rules/drive-team-handoff.mdc`
+
+Never paste Drive API keys, OAuth client secrets, or refresh tokens into `AGENTS.md`, chat, commits, or plugins.
+
+When the user says **خلي الموبايل يراجع** or **ابعت الشات**, call `beone-team` `upload_chat_review` with `direction` `backend-to-mobile` and a short HTML summary (decision, what mobile should do, affected endpoints). Do not paste credentials into that file.
+
 ## Credentials
 
-All live-site credentials live **only** in `credential` at the project root: WordPress admin, SSH alias, WP-CLI, Application Password.
+All live-site credentials live **only** in `credential` at the project root: WordPress admin, SSH alias, WP-CLI, Application Password, and Google Drive handoff.
 
 - Read `credential` when you need wp-admin, SSH, or WP-CLI.
 - Do not ask the user to re-send passwords if `credential` is present.
@@ -294,4 +334,3 @@ All live-site credentials live **only** in `credential` at the project root: Wor
 - WordPress MCP is wired in Cursor `mcp.json` (`wordpress-mcp`). Use that server; do not recreate it.
 - WordPress MCP uses the **Application Password** named `Cursor MCP` for user `mo-sa-@APP` (in `credential` / `mcp.json`) — not the raw admin password, unless the user says otherwise.
 - Never hardcode API keys in the custom plugin; use WP options or ask the user for an env/admin setting.
-

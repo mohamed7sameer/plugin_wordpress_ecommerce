@@ -1,0 +1,401 @@
+<?php
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Algolia indexing and search. Only products that are published, searchable,
+ * in stock and shown in the app are kept in the index, so unavailable books are
+ * excluded by the first query itself.
+ */
+class BookApp_API_Algolia {
+
+	const STATE  = 'bookapp_algolia_state';
+	const GROUP  = 'bookapp-algolia';
+	const BATCH  = 'bookapp_algolia_reindex_batch';
+	const SYNC   = 'bookapp_algolia_sync';
+	const SIZE   = 200;
+
+	private static $queue = array();
+
+	public static function init() {
+		add_action( self::BATCH, array( __CLASS__, 'reindex_batch' ), 10, 2 );
+		add_action( self::SYNC, array( __CLASS__, 'sync' ), 10, 1 );
+
+		add_action( 'woocommerce_new_product', array( __CLASS__, 'queue' ) );
+		add_action( 'woocommerce_update_product', array( __CLASS__, 'queue' ) );
+		add_action( 'woocommerce_product_set_stock', array( __CLASS__, 'queue' ) );
+		add_action( 'woocommerce_variation_set_stock', array( __CLASS__, 'queue' ) );
+		add_action( 'woocommerce_product_set_stock_status', array( __CLASS__, 'queue' ) );
+		add_action( 'woocommerce_variation_set_stock_status', array( __CLASS__, 'queue' ) );
+		add_action( 'transition_post_status', array( __CLASS__, 'queue_status' ), 10, 3 );
+		add_action( 'before_delete_post', array( __CLASS__, 'queue_post' ) );
+		add_action( 'added_post_meta', array( __CLASS__, 'queue_meta' ), 10, 3 );
+		add_action( 'updated_post_meta', array( __CLASS__, 'queue_meta' ), 10, 3 );
+		add_action( 'deleted_post_meta', array( __CLASS__, 'queue_meta' ), 10, 3 );
+		add_action( 'shutdown', array( __CLASS__, 'flush_queue' ) );
+	}
+
+	public static function is_configured() {
+		$s = BookApp_API_AI_Settings::get();
+		return '' !== $s['algolia_app_id'] && '' !== $s['algolia_key'];
+	}
+
+	public static function state() {
+		$state = get_option( self::STATE, array() );
+		return is_array( $state ) ? $state : array();
+	}
+
+	private static function set_state( array $changes ) {
+		update_option( self::STATE, array_merge( self::state(), $changes ), false );
+	}
+
+	/** True once a full indexing run has completed. */
+	public static function is_ready() {
+		return self::is_configured() && ! empty( self::state()['finished'] );
+	}
+
+	private static function index_name( $newest = false ) {
+		$name = BookApp_API_AI_Settings::get()['algolia_index'];
+		return $newest ? $name . '_newest' : $name;
+	}
+
+	/**
+	 * @return array|WP_Error Decoded response.
+	 */
+	private static function request( $method, $index, $path, $body = null, $read = false ) {
+		if ( ! self::is_configured() ) {
+			return new WP_Error( 'bookapp_search_unavailable', 'Algolia مش متظبط في AI Setting.', array( 'status' => 503 ) );
+		}
+		$s    = BookApp_API_AI_Settings::get();
+		$host = 'https://' . strtolower( $s['algolia_app_id'] ) . ( $read ? '-dsn' : '' ) . '.algolia.net';
+		$args = array(
+			'method'  => $method,
+			'timeout' => $read ? 10 : 30,
+			'headers' => array(
+				'X-Algolia-Application-Id' => $s['algolia_app_id'],
+				'X-Algolia-API-Key'        => $s['algolia_key'],
+				'Content-Type'             => 'application/json',
+			),
+		);
+		if ( null !== $body ) {
+			$args['body'] = wp_json_encode( $body );
+		}
+
+		$response = wp_remote_request( $host . '/1/indexes/' . rawurlencode( $index ) . $path, $args );
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'bookapp_search_failed', $response->get_error_message(), array( 'status' => 502 ) );
+		}
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		if ( $code < 200 || $code > 299 ) {
+			$message = isset( $data['message'] ) ? $data['message'] : 'HTTP ' . $code;
+			return new WP_Error( 'bookapp_search_failed', 'Algolia: ' . $message, array( 'status' => 502 ) );
+		}
+		return is_array( $data ) ? $data : array();
+	}
+
+	/** Same folding for indexed text and for the customer's query. */
+	public static function normalize( $text ) {
+		$text = html_entity_decode( wp_strip_all_tags( (string) $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$text = preg_replace( '/[\x{0610}-\x{061A}\x{0640}\x{064B}-\x{065F}\x{0670}]/u', '', $text );
+		$text = strtr(
+			(string) $text,
+			array(
+				'أ' => 'ا',
+				'إ' => 'ا',
+				'آ' => 'ا',
+				'ٱ' => 'ا',
+				'ى' => 'ي',
+				'ة' => 'ه',
+			)
+		);
+		return trim( preg_replace( '/\s+/u', ' ', $text ) );
+	}
+
+	private static function apply_index_settings() {
+		$settings = array(
+			'searchableAttributes' => array( 'title', 'sku', 'authors', 'publishers', 'brands', 'categories', 'unordered(text)' ),
+			'customRanking'        => array( 'desc(sales)', 'desc(date)' ),
+			'attributesToRetrieve' => array( 'objectID' ),
+			'attributesToHighlight' => array(),
+			'queryLanguages'       => array( 'ar', 'en' ),
+			'indexLanguages'       => array( 'ar' ),
+			'removeWordsIfNoResults' => 'lastWords',
+		);
+
+		$result = self::request( 'PUT', self::index_name(), '/settings', $settings + array( 'replicas' => array( self::index_name( true ) ) ) );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return self::request(
+			'PUT',
+			self::index_name( true ),
+			'/settings',
+			$settings + array( 'ranking' => array( 'desc(date)', 'typo', 'words', 'filters', 'proximity', 'attribute', 'exact', 'custom' ) )
+		);
+	}
+
+	private static function is_eligible( $product ) {
+		return $product instanceof WC_Product
+			&& ! $product->is_type( 'variation' )
+			&& 'publish' === $product->get_status()
+			&& '' === (string) $product->get_post_password()
+			&& in_array( $product->get_catalog_visibility(), array( 'visible', 'search' ), true )
+			&& in_array( $product->get_stock_status(), array( 'instock', 'onbackorder' ), true )
+			&& ! BookApp_API_Visibility::is_product_hidden( $product->get_id() );
+	}
+
+	private static function terms( $product_id, $taxonomy ) {
+		$terms = taxonomy_exists( $taxonomy ) ? get_the_terms( $product_id, $taxonomy ) : array();
+		$ids   = array();
+		$names = array();
+		if ( is_array( $terms ) ) {
+			foreach ( $terms as $term ) {
+				$ids[]   = (int) $term->term_id;
+				$names[] = self::normalize( $term->name );
+				if ( 'product_cat' === $taxonomy || 'product_brand' === $taxonomy ) {
+					$ids = array_merge( $ids, array_map( 'intval', get_ancestors( $term->term_id, $taxonomy, 'taxonomy' ) ) );
+				}
+			}
+		}
+		return array( array_values( array_unique( $ids ) ), $names );
+	}
+
+	private static function record( WC_Product $product, $run ) {
+		$id = $product->get_id();
+		list( $author_ids, $authors )       = self::terms( $id, 'pa_writer' );
+		list( $publisher_ids, $publishers ) = self::terms( $id, 'pa_publisher' );
+		list( $category_ids, $categories )  = self::terms( $id, 'product_cat' );
+		list( $brand_ids, $brands )         = self::terms( $id, 'product_brand' );
+		$created = $product->get_date_created();
+		$text    = $product->get_short_description() . ' ' . $product->get_description();
+
+		return array(
+			'objectID'      => (string) $id,
+			'title'         => self::normalize( $product->get_name() ),
+			'sku'           => $product->get_sku(),
+			'authors'       => $authors,
+			'publishers'    => $publishers,
+			'categories'    => $categories,
+			'brands'        => $brands,
+			// Algolia rejects records over 10KB.
+			'text'          => mb_substr( self::normalize( strip_shortcodes( $text ) ), 0, 1500 ),
+			'author_ids'    => $author_ids,
+			'publisher_ids' => $publisher_ids,
+			'category_ids'  => $category_ids,
+			'brand_ids'     => $brand_ids,
+			'date'          => $created ? $created->getTimestamp() : 0,
+			'sales'         => (int) $product->get_total_sales(),
+			'run'           => (int) $run,
+		);
+	}
+
+	/** Upsert eligible products and delete the rest. */
+	private static function push( array $ids, $run ) {
+		$requests = array();
+		$indexed  = 0;
+		foreach ( $ids as $id ) {
+			$product = wc_get_product( $id );
+			if ( self::is_eligible( $product ) ) {
+				$requests[] = array(
+					'action' => 'updateObject',
+					'body'   => self::record( $product, $run ),
+				);
+				++$indexed;
+			} else {
+				$requests[] = array(
+					'action' => 'deleteObject',
+					'body'   => array( 'objectID' => (string) $id ),
+				);
+			}
+		}
+		if ( ! $requests ) {
+			return 0;
+		}
+		$result = self::request( 'POST', self::index_name(), '/batch', array( 'requests' => $requests ) );
+		return is_wp_error( $result ) ? $result : $indexed;
+	}
+
+	public static function start_reindex() {
+		if ( ! function_exists( 'as_enqueue_async_action' ) ) {
+			return new WP_Error( 'bookapp_no_scheduler', 'Action Scheduler غير متاح.' );
+		}
+		$result = self::apply_index_settings();
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		as_unschedule_all_actions( self::BATCH, null, self::GROUP );
+		$run = time();
+		self::set_state(
+			array(
+				'running' => $run,
+				'indexed' => 0,
+				'error'   => '',
+			)
+		);
+		as_enqueue_async_action( self::BATCH, array( 0, $run ), self::GROUP );
+		return true;
+	}
+
+	public static function reindex_batch( $after_id, $run ) {
+		global $wpdb;
+
+		$state = self::state();
+		if ( empty( $state['running'] ) || (int) $state['running'] !== (int) $run ) {
+			return;
+		}
+
+		$ids = array_map(
+			'intval',
+			$wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT ID FROM {$wpdb->posts} WHERE post_type = 'product' AND post_status = 'publish' AND ID > %d ORDER BY ID ASC LIMIT %d",
+					(int) $after_id,
+					self::SIZE
+				)
+			)
+		);
+
+		if ( ! $ids ) {
+			// Drop records that this run did not touch (removed or no longer eligible).
+			$result = self::request( 'POST', self::index_name(), '/deleteByQuery', array( 'filters' => 'run < ' . (int) $run ) );
+			self::set_state(
+				is_wp_error( $result )
+					? array( 'running' => 0, 'error' => $result->get_error_message() )
+					: array( 'running' => 0, 'finished' => time() )
+			);
+			return;
+		}
+
+		_prime_post_caches( $ids );
+		$indexed = self::push( $ids, $run );
+		if ( is_wp_error( $indexed ) ) {
+			self::set_state( array( 'running' => 0, 'error' => $indexed->get_error_message() ) );
+			return;
+		}
+		self::set_state( array( 'indexed' => (int) $state['indexed'] + $indexed ) );
+		as_enqueue_async_action( self::BATCH, array( max( $ids ), (int) $run ), self::GROUP );
+	}
+
+	public static function queue( $product ) {
+		$product = $product instanceof WC_Product ? $product : wc_get_product( $product );
+		if ( ! $product ) {
+			return;
+		}
+		$id                  = $product->is_type( 'variation' ) ? $product->get_parent_id() : $product->get_id();
+		self::$queue[ $id ] = $id;
+	}
+
+	public static function queue_post( $post_id ) {
+		if ( 'product' === get_post_type( $post_id ) ) {
+			self::$queue[ (int) $post_id ] = (int) $post_id;
+		}
+	}
+
+	public static function queue_status( $new_status, $old_status, $post ) {
+		if ( $new_status !== $old_status ) {
+			self::queue_post( $post->ID );
+		}
+	}
+
+	public static function queue_meta( $meta_id, $post_id, $meta_key ) {
+		if ( BookApp_API_Visibility::META === $meta_key ) {
+			self::queue_post( $post_id );
+		}
+	}
+
+	public static function flush_queue() {
+		if ( ! self::$queue || ! self::is_configured() || ! function_exists( 'as_enqueue_async_action' ) ) {
+			return;
+		}
+		foreach ( array_chunk( array_values( self::$queue ), self::SIZE ) as $chunk ) {
+			as_enqueue_async_action( self::SYNC, array( $chunk ), self::GROUP );
+		}
+		self::$queue = array();
+	}
+
+	public static function sync( $ids ) {
+		if ( ! self::is_configured() ) {
+			return;
+		}
+		$state = self::state();
+		$run   = ! empty( $state['running'] ) ? (int) $state['running'] : time();
+		$result = self::push( array_map( 'absint', (array) $ids ), $run );
+		if ( is_wp_error( $result ) ) {
+			self::set_state( array( 'error' => $result->get_error_message() ) );
+		}
+	}
+
+	/**
+	 * Matching product IDs in relevance order, for the website search.
+	 *
+	 * @return int[]|WP_Error
+	 */
+	public static function search_ids( $term, $limit ) {
+		$data = self::request(
+			'POST',
+			self::index_name(),
+			'/query',
+			array(
+				'query'       => self::normalize( $term ),
+				'hitsPerPage' => (int) $limit,
+			),
+			true
+		);
+		if ( is_wp_error( $data ) ) {
+			return $data;
+		}
+		return array_map( 'intval', wp_list_pluck( isset( $data['hits'] ) ? $data['hits'] : array(), 'objectID' ) );
+	}
+
+	/**
+	 * @param array $args q, author, publisher, category, brand, sort, page, per_page.
+	 * @return array|WP_Error { ids, total, page, per_page, total_pages }
+	 */
+	public static function search( array $args ) {
+		$per_page = min( 50, max( 1, isset( $args['per_page'] ) ? (int) $args['per_page'] : 20 ) );
+		$page     = max( 1, isset( $args['page'] ) ? (int) $args['page'] : 1 );
+
+		$filters = array();
+		$map     = array(
+			'author'    => 'author_ids',
+			'publisher' => 'publisher_ids',
+			'category'  => 'category_ids',
+			'brand'     => 'brand_ids',
+		);
+		foreach ( $map as $key => $attribute ) {
+			if ( ! empty( $args[ $key ] ) ) {
+				$filters[] = $attribute . '=' . (int) $args[ $key ];
+			}
+		}
+
+		$body = array(
+			'query'       => self::normalize( isset( $args['q'] ) ? $args['q'] : '' ),
+			'page'        => $page - 1,
+			'hitsPerPage' => $per_page,
+		);
+		if ( $filters ) {
+			$body['numericFilters'] = $filters;
+		}
+
+		$newest = isset( $args['sort'] ) && 'newest' === $args['sort'];
+		$data   = self::request( 'POST', self::index_name( $newest ), '/query', $body, true );
+		if ( is_wp_error( $data ) ) {
+			return $data;
+		}
+
+		$ids = array();
+		foreach ( isset( $data['hits'] ) ? $data['hits'] : array() as $hit ) {
+			$ids[] = (int) $hit['objectID'];
+		}
+		return array(
+			'ids'         => $ids,
+			'total'       => isset( $data['nbHits'] ) ? (int) $data['nbHits'] : count( $ids ),
+			'page'        => $page,
+			'per_page'    => $per_page,
+			'total_pages' => isset( $data['nbPages'] ) ? (int) $data['nbPages'] : 1,
+		);
+	}
+}

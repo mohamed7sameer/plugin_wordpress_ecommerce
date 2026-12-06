@@ -10,6 +10,24 @@ class BookApp_API_REST {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
 		add_action( 'rest_api_init', array( __CLASS__, 'cors' ), 15 );
 		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'store_catalog_in_stock' ), 10, 3 );
+		add_filter( 'rest_post_dispatch', array( __CLASS__, 'decode_store_api_text' ), 20, 3 );
+	}
+
+	/**
+	 * WooCommerce HtmlFormatter runs wptexturize on names and descriptions.
+	 * "عنوان - مؤلف" becomes "عنوان &#8211; مؤلف", which the app shows literally.
+	 */
+	public static function decode_store_api_text( $result, $server, $request ) {
+		unset( $server );
+		if ( ! $result instanceof WP_REST_Response || ! $request instanceof WP_REST_Request ) {
+			return $result;
+		}
+		$route = $request->get_route();
+		if ( ! is_string( $route ) || 0 !== strpos( $route, '/wc/store/' ) ) {
+			return $result;
+		}
+		$result->set_data( BookApp_API_Helpers::decode_api_text( $result->get_data() ) );
+		return $result;
 	}
 
 	public static function store_catalog_in_stock( $response, $handler, $request ) {
@@ -35,7 +53,7 @@ class BookApp_API_REST {
 				header( 'Access-Control-Allow-Origin: *' );
 				header( 'Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS' );
 				header( 'Access-Control-Allow-Headers: Authorization, X-BookApp-Authorization, X-BookApp-Guest, X-BookApp-App, X-BookApp-Platform, X-BookApp-Version, Cart-Token, Nonce, Content-Type, Accept, Accept-Language' );
-				header( 'Access-Control-Expose-Headers: Cart-Token, Nonce, X-BookApp-Guest' );
+				header( 'Access-Control-Expose-Headers: Cart-Token, Nonce, X-BookApp-Guest, X-BookApp-Cache' );
 				return $served;
 			},
 			15,
@@ -55,6 +73,7 @@ class BookApp_API_REST {
 			register_rest_route( $ns, '/countries/(?P<code>[A-Za-z]{2})', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'country' ), 'permission_callback' => $pub ) );
 			register_rest_route( $ns, '/home', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'home' ), 'permission_callback' => $pub ) );
 			register_rest_route( BOOKAPP_API_NS_V2, '/home', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'home_v2' ), 'permission_callback' => $pub ) );
+			register_rest_route( BOOKAPP_API_NS_V2, '/product-layout', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'product_layout' ), 'permission_callback' => $pub ) );
 			register_rest_route( $ns, '/pages/(?P<slug>[a-z0-9_-]+)', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'page' ), 'permission_callback' => $pub ) );
 
 			register_rest_route( $ns, '/auth/login', array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'login' ), 'permission_callback' => $pub ) );
@@ -70,6 +89,33 @@ class BookApp_API_REST {
 			register_rest_route( $ns, '/me/addresses', array(
 				array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'addresses' ), 'permission_callback' => $auth ),
 				array( 'methods' => 'PUT', 'callback' => array( __CLASS__, 'update_addresses' ), 'permission_callback' => $auth ),
+			) );
+
+			register_rest_route( $ns, '/devices/fcm', array(
+				array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'fcm_tokens_get' ), 'permission_callback' => $auth ),
+				array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'fcm_token_register' ), 'permission_callback' => $auth ),
+				array( 'methods' => 'DELETE', 'callback' => array( __CLASS__, 'fcm_token_unregister' ), 'permission_callback' => $auth ),
+			) );
+			register_rest_route( $ns, '/devices/web-push', array(
+				array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'web_push_key' ), 'permission_callback' => $pub ),
+				array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'web_push_register' ), 'permission_callback' => $auth ),
+				array( 'methods' => 'DELETE', 'callback' => array( __CLASS__, 'web_push_unregister' ), 'permission_callback' => $auth ),
+			) );
+
+			register_rest_route( $ns, '/notifications', array(
+				array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'notifications_list' ), 'permission_callback' => $auth ),
+			) );
+			register_rest_route( $ns, '/notifications/unread-count', array(
+				array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'notifications_unread_count' ), 'permission_callback' => $auth ),
+			) );
+			register_rest_route( $ns, '/notifications/read-all', array(
+				array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'notifications_read_all' ), 'permission_callback' => $auth ),
+			) );
+			register_rest_route( $ns, '/notifications/(?P<id>\d+)', array(
+				array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'notifications_get' ), 'permission_callback' => $auth ),
+			) );
+			register_rest_route( $ns, '/notifications/(?P<id>\d+)/read', array(
+				array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'notifications_read' ), 'permission_callback' => $auth ),
 			) );
 
 			register_rest_route( $ns, '/orders', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'orders' ), 'permission_callback' => $auth ) );
@@ -94,6 +140,23 @@ class BookApp_API_REST {
 				array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'reviews_get' ), 'permission_callback' => $pub ),
 				array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'reviews_add' ), 'permission_callback' => $auth ),
 			) );
+			register_rest_route(
+				$ns,
+				'/catalog/filters',
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( 'BookApp_API_Catalog', 'filters' ),
+					'permission_callback' => $pub,
+					'args'                => array(
+						'category' => array(
+							'description'       => 'Product category term ID. When set, brands are scoped to that category (including children).',
+							'type'              => 'integer',
+							'required'          => false,
+							'sanitize_callback' => 'absint',
+						),
+					),
+				)
+			);
 			register_rest_route( $ns, '/authors', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'authors' ), 'permission_callback' => $pub ) );
 			register_rest_route( $ns, '/publishers', array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'publishers' ), 'permission_callback' => $pub ) );
 
@@ -244,13 +307,49 @@ class BookApp_API_REST {
 	public static function home( WP_REST_Request $request ) {
 		$lang  = BookApp_API_Helpers::request_lang( $request );
 		$guest = BookApp_API_Guest::current_key( $request, ! is_user_logged_in() );
-		return rest_ensure_response( BookApp_API_Home::payload( $lang, $guest ) );
+		list( $payload, $cache ) = BookApp_API_Response_Cache::remember_catalog(
+			'home_v1',
+			$lang,
+			$guest,
+			static function ( $l ) {
+				return BookApp_API_Home::payload( $l, '' );
+			}
+		);
+		$response = rest_ensure_response( $payload );
+		$response->header( 'X-BookApp-Cache', $cache );
+		return $response;
 	}
 
 	public static function home_v2( WP_REST_Request $request ) {
 		$lang  = BookApp_API_Helpers::request_lang( $request );
 		$guest = BookApp_API_Guest::current_key( $request, ! is_user_logged_in() );
-		return rest_ensure_response( BookApp_API_Home_V2::payload( $lang, $guest ) );
+		list( $payload, $cache ) = BookApp_API_Response_Cache::remember_catalog(
+			'home_v2',
+			$lang,
+			$guest,
+			static function ( $l ) {
+				return BookApp_API_Home_V2::payload( $l, '' );
+			}
+		);
+		$response = rest_ensure_response( $payload );
+		$response->header( 'X-BookApp-Cache', $cache );
+		return $response;
+	}
+
+	public static function product_layout( WP_REST_Request $request ) {
+		$lang  = BookApp_API_Helpers::request_lang( $request );
+		$guest = BookApp_API_Guest::current_key( $request, ! is_user_logged_in() );
+		list( $payload, $cache ) = BookApp_API_Response_Cache::remember_catalog(
+			'product_layout',
+			$lang,
+			$guest,
+			static function ( $l ) {
+				return BookApp_API_Products_Builder::payload( $l, '' );
+			}
+		);
+		$response = rest_ensure_response( $payload );
+		$response->header( 'X-BookApp-Cache', $cache );
+		return $response;
 	}
 
 	public static function page( WP_REST_Request $request ) {
@@ -286,11 +385,11 @@ class BookApp_API_REST {
 		if ( $guest ) {
 			BookApp_API_Guest::merge_into_user( $guest, $user->ID );
 		}
-		$token = BookApp_API_Auth::issue_token( $user->ID, isset( $p['expires_in'] ) ? (int) $p['expires_in'] : 2592000 );
+		$token = BookApp_API_Auth::issue_token( $user->ID );
 		return rest_ensure_response(
 			array(
 				'token'      => $token['token'],
-				'expires_in' => $token['expires_in'] ?? 2592000,
+				'expires_in' => $token['expires_in'] ?? YEAR_IN_SECONDS,
 				'user'       => BookApp_API_Auth::user_payload( $user ),
 			)
 		);
@@ -432,6 +531,155 @@ class BookApp_API_REST {
 		return self::addresses();
 	}
 
+	public static function fcm_tokens_get() {
+		$user_id = get_current_user_id();
+		$tokens  = BookApp_API_FCM::client_tokens( BookApp_API_FCM::get_user_tokens( $user_id ) );
+		return rest_ensure_response(
+			array(
+				'user_id' => (int) $user_id,
+				'tokens'  => $tokens,
+				'count'   => count( $tokens ),
+			)
+		);
+	}
+
+	public static function fcm_token_register( WP_REST_Request $request ) {
+		$p        = BookApp_API_Helpers::json_params( $request );
+		$token    = isset( $p['token'] ) ? (string) $p['token'] : (string) $request->get_param( 'token' );
+		$platform = isset( $p['platform'] ) ? (string) $p['platform'] : (string) $request->get_param( 'platform' );
+		if ( ! $platform ) {
+			$platform = BookApp_API_Helpers::request_platform( $request );
+		}
+		$result = BookApp_API_FCM::register_token( get_current_user_id(), $token, $platform );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$result = BookApp_API_FCM::client_tokens( $result );
+		return rest_ensure_response(
+			array(
+				'ok'      => true,
+				'user_id' => get_current_user_id(),
+				'tokens'  => $result,
+				'count'   => count( $result ),
+			)
+		);
+	}
+
+	public static function fcm_token_unregister( WP_REST_Request $request ) {
+		$p     = BookApp_API_Helpers::json_params( $request );
+		$token = isset( $p['token'] ) ? (string) $p['token'] : (string) $request->get_param( 'token' );
+		if ( '' === trim( $token ) ) {
+			return BookApp_API_Helpers::error( 'bookapp_invalid_fcm_token', 'token is required.', 400 );
+		}
+		$tokens = BookApp_API_FCM::client_tokens( BookApp_API_FCM::unregister_token( get_current_user_id(), $token ) );
+		return rest_ensure_response(
+			array(
+				'ok'      => true,
+				'user_id' => get_current_user_id(),
+				'tokens'  => $tokens,
+				'count'   => count( $tokens ),
+			)
+		);
+	}
+
+	public static function web_push_key() {
+		$key = BookApp_API_WebPush::public_key();
+		if ( is_wp_error( $key ) ) {
+			return $key;
+		}
+		return rest_ensure_response(
+			array(
+				'public_key' => $key,
+			)
+		);
+	}
+
+	public static function web_push_register( WP_REST_Request $request ) {
+		$p        = BookApp_API_Helpers::json_params( $request );
+		$endpoint = isset( $p['endpoint'] ) ? (string) $p['endpoint'] : '';
+		$keys     = isset( $p['keys'] ) && is_array( $p['keys'] ) ? $p['keys'] : array();
+		$p256dh   = isset( $keys['p256dh'] ) ? (string) $keys['p256dh'] : '';
+		$auth     = isset( $keys['auth'] ) ? (string) $keys['auth'] : '';
+		$result   = BookApp_API_FCM::register_web_push( get_current_user_id(), $endpoint, $p256dh, $auth );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$result = BookApp_API_FCM::client_tokens( $result );
+		return rest_ensure_response(
+			array(
+				'ok'      => true,
+				'user_id' => get_current_user_id(),
+				'tokens'  => $result,
+				'count'   => count( $result ),
+			)
+		);
+	}
+
+	public static function web_push_unregister( WP_REST_Request $request ) {
+		$p        = BookApp_API_Helpers::json_params( $request );
+		$endpoint = isset( $p['endpoint'] ) ? (string) $p['endpoint'] : '';
+		if ( '' === trim( $endpoint ) ) {
+			return BookApp_API_Helpers::error( 'bookapp_invalid_web_push', 'endpoint is required.', 400 );
+		}
+		$tokens = BookApp_API_FCM::client_tokens( BookApp_API_FCM::unregister_token( get_current_user_id(), $endpoint ) );
+		return rest_ensure_response(
+			array(
+				'ok'      => true,
+				'user_id' => get_current_user_id(),
+				'tokens'  => $tokens,
+				'count'   => count( $tokens ),
+			)
+		);
+	}
+
+	public static function notifications_list( WP_REST_Request $request ) {
+		$page        = max( 1, (int) $request->get_param( 'page' ) );
+		$per_page    = (int) $request->get_param( 'per_page' );
+		if ( $per_page <= 0 ) {
+			$per_page = 20;
+		}
+		$unread_only = filter_var( $request->get_param( 'unread' ), FILTER_VALIDATE_BOOLEAN );
+		return rest_ensure_response(
+			BookApp_API_User_Notifications::list_for_user( get_current_user_id(), $page, $per_page, $unread_only )
+		);
+	}
+
+	public static function notifications_unread_count() {
+		$uid = get_current_user_id();
+		return rest_ensure_response(
+			array(
+				'user_id'      => (int) $uid,
+				'unread_count' => BookApp_API_User_Notifications::unread_count( $uid ),
+			)
+		);
+	}
+
+	public static function notifications_get( WP_REST_Request $request ) {
+		$item = BookApp_API_User_Notifications::get_for_user( (int) $request['id'], get_current_user_id() );
+		if ( ! $item ) {
+			return BookApp_API_Helpers::error( 'bookapp_notification_not_found', 'Notification not found.', 404 );
+		}
+		return rest_ensure_response( $item );
+	}
+
+	public static function notifications_read( WP_REST_Request $request ) {
+		$result = BookApp_API_User_Notifications::mark_seen( (int) $request['id'], get_current_user_id() );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return rest_ensure_response(
+			array(
+				'ok'           => true,
+				'notification' => $result,
+				'unread_count' => BookApp_API_User_Notifications::unread_count( get_current_user_id() ),
+			)
+		);
+	}
+
+	public static function notifications_read_all() {
+		return rest_ensure_response( BookApp_API_User_Notifications::mark_all_seen( get_current_user_id() ) );
+	}
+
 	public static function orders( WP_REST_Request $request ) {
 		$page = max( 1, (int) $request->get_param( 'page' ) );
 		$list = wc_get_orders(
@@ -533,7 +781,7 @@ class BookApp_API_REST {
 				$product = $item->get_product();
 				$items[] = array(
 					'id'       => $item->get_id(),
-					'name'     => $item->get_name(),
+					'name'     => BookApp_API_Helpers::decode_api_text( $item->get_name() ),
 					'quantity' => $item->get_quantity(),
 					'total'    => $item->get_total(),
 					'product'  => $product ? BookApp_API_Helpers::product_card( $product ) : null,

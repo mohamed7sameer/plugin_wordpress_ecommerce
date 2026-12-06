@@ -193,7 +193,7 @@
   <header>
     <div class="wrap">
       <h1>BookApp API</h1>
-      <p>كل الـ endpoints اللي الأب هيستخدمها على متجر كتب أي حاجة. آخر تحديث: 11 سبتمبر 2026.</p>
+      <p>كل الـ endpoints اللي الأب هيستخدمها على متجر كتب أي حاجة. آخر تحديث: 18 سبتمبر 2026.</p>
       <div class="base">https://books.ay7aaga.com/wp-json</div>
     </div>
   </header>
@@ -220,7 +220,10 @@
         <li><a href="#app">إعدادات وهوم وصفحات</a></li>
         <li><a href="#countries">دول الشحن والمحافظات</a></li>
         <li><a href="#account">حساب</a></li>
+        <li><a href="#devices">أجهزة وإشعارات FCM</a> — التفاصيل في <a href="bookapp-notifications-docs.html">bookapp-notifications-docs.html</a></li>
+        <li><a href="#inbox">صندوق إشعارات اليوزر</a></li>
         <li><a href="#catalog">منتجات ومؤلفين وتقييم</a></li>
+        <li><a href="#ai">البحث والذكاء الاصطناعي</a></li>
         <li><a href="#lists">مفضلة ومقارنة</a></li>
         <li><a href="#orders">طلبات</a> — إلغاء COD بالتفصيل في <a href="bookapp-cancel-order-docs.html">bookapp-cancel-order-docs.html</a></li>
         <li><a href="#pay">تشيك أوت ودفع EasyKash</a></li>
@@ -262,7 +265,7 @@ Content-Type: application/json
         <p class="ex-label res" style="color:#86efac">Response 200</p>
 <pre>{
   "token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...",
-  "expires_in": 2592000,
+  "expires_in": 31536000,
   "user": {
     "id": 1277,
     "email": "app.tester@books.ay7aaga.com",
@@ -605,18 +608,20 @@ Content-Type: application/json
           <table>
             <tr><th>component</th><th>الداتا اللي بترجع في <code>data</code></th></tr>
             <tr><td dir="ltr"><code>announcement</code></td><td><code>text</code> حسب اللغة + <code>actionType</code> / <code>actionTarget</code></td></tr>
-            <tr><td dir="ltr"><code>banners</code></td><td><code>banner_ids</code> (الإعداد) + <code>banners</code>: بنرات جاهزة <code>{id, title, subtitle, imageUrl, actionType, actionTarget}</code>. البنرات بتتدار من ووردبريس → BookApp → <strong>البنرات</strong> (Custom Post Type — العنوان والوصف عربي/إنجليزي + صورة + أكشن). بترجع المنشور بس وبنفس ترتيب الـ IDs. لو <code>banner_ids</code> فاضية → كل البنرات المنشورة (الأحدث أولًا)</td></tr>
-            <tr><td dir="ltr"><code>component_ids</code></td><td>كروت بالـ IDs: <code>title</code>, <code>button_text</code>, <code>actionType</code> (category / tag / product / author / publisher), <code>ids</code>, <code>default_image</code>, <code>items</code>. للتصنيفات: <code>{id, name, count, image, parent}</code>. للمؤلفين: <code>{id, name, count, image, bio?}</code>. لدور النشر والوسوم: <code>{id, name, count, image}</code>. لو <code>actionType=product</code>: <code>items</code> = كروت منتجات كاملة. لو <code>actionType=category</code> و <code>ids</code> فاضية → كل التصنيفات الرئيسية (parent). الصورة: صورة الترم لو موجودة، وإلا <code>default_image</code> بتاعة السيكشن، وإلا <code>null</code></td></tr>
+            <tr><td dir="ltr"><code>banners</code></td><td><code>banner_ids</code> (الإعداد) + <code>banners</code>: بنرات جاهزة <code>{id, title, subtitle, button_text, imageUrl, actionType, actionTarget}</code>. <code>button_text</code> نص الزرار حسب اللغة (لو الإنجليزي فاضي يرجع العربي). البنرات بتتدار من ووردبريس → BookApp → <strong>البنرات</strong> (Custom Post Type — العنوان والوصف ونص الزرار عربي/إنجليزي + صورة + أكشن). بترجع المنشور بس وبنفس ترتيب الـ IDs. لو <code>banner_ids</code> فاضية → كل البنرات المنشورة (الأحدث أولًا)</td></tr>
+            <tr><td dir="ltr"><code>component_ids</code></td><td>كروت بالـ IDs: <code>title</code>, <code>button_text</code>, <code>actionType</code> (category / tag / brand / product / author / publisher), <code>ids</code>, <code>default_image</code>, <code>items</code>. للتصنيفات: <code>{id, name, count, image, parent}</code>. للمؤلفين: <code>{id, name, count, image, bio?}</code>. للبراندات والوسوم ودور النشر: <code>{id, name, count, image}</code>. لو <code>actionType=product</code>: <code>items</code> = كروت منتجات كاملة. لو <code>actionType=category</code> و <code>ids</code> فاضية → كل التصنيفات الرئيسية (parent). لو <code>actionType=brand</code> و <code>ids</code> فاضية → كل البراندات اللي فيها منتجات. الصورة: صورة الترم لو موجودة، وإلا <code>default_image</code> بتاعة السيكشن، وإلا <code>null</code></td></tr>
             <tr><td dir="ltr"><code>products_section</code></td><td>سلايدر منتجات: <code>title</code>, <code>button_text</code>, <code>sort_by</code>, <code>action_type</code>, <code>action_target</code>, <code>limit</code> (1–24), <code>products</code> = كروت منتجات كاملة (نفس شكل كارت المنتج + <code>in_wishlist</code> / <code>in_compare</code> حسب <code>X-BookApp-Guest</code> أو التوكن). المنتجات متوفرة في المخزون بس</td></tr>
+            <tr><td dir="ltr"><code>recently_viewed_products</code></td><td>آخر المنتجات المشاهدة — <strong>بيرجّع الكونفيج فقط بدون <code>products</code></strong>: <code>title</code>, <code>button_text</code>, <code>action_type</code>, <code>action_target</code>, <code>limit</code> (1–24). الأب هو اللي بيجيب آخر المنتجات المشاهدة من عنده حسب الكونفيج ده. قيم <code>action_type</code> نفس <code>products_section</code> (all/sale/featured/category/tag/brand/author/publisher/product) وبتتبعت كما هي. لو مربوط بتيرم مخفي من التطبيق بيتشال الكومبوننت كله</td></tr>
             <tr><td dir="ltr"><code>call_to_action</code></td><td><code>title</code>, <code>subtitle</code>, <code>button_text</code>, <code>actionType</code>, <code>actionTarget</code></td></tr>
           </table>
           <table>
             <tr><th>حقل</th><th>القيم</th></tr>
-            <tr><td dir="ltr"><code>products_section.action_type</code></td><td><code>all</code> كل المنتجات · <code>sale</code> المخفّض · <code>featured</code> المميز · <code>category</code> / <code>tag</code> / <code>author</code> / <code>publisher</code> (مع <code>action_target</code> = ID الترم) · <code>product</code> (منتج واحد بالـ ID)</td></tr>
+            <tr><td dir="ltr"><code>products_section.action_type</code></td><td><code>all</code> كل المنتجات · <code>sale</code> المخفّض · <code>featured</code> المميز · <code>category</code> / <code>tag</code> / <code>brand</code> / <code>author</code> / <code>publisher</code> (مع <code>action_target</code> = ID الترم) · <code>product</code> (منتج واحد بالـ ID)</td></tr>
             <tr><td dir="ltr"><code>products_section.sort_by</code></td><td><code>newest</code> · <code>oldest</code> · <code>best_selling</code> · <code>price_low_to_high</code> · <code>price_high_to_low</code></td></tr>
             <tr><td dir="ltr"><code>actionType</code> (أكشن الضغط)</td><td><code>category</code> · <code>tag</code> · <code>product</code> · <code>author</code> · <code>publisher</code> · <code>url</code> · فاضي = بدون أكشن. <code>actionTarget</code> = الـ ID كنص، أو الرابط الكامل (<code>https://...</code>) لو <code>actionType=url</code></td></tr>
           </table>
           <p>اللغة: <code>?lang=ar|en</code> أو <code>Accept-Language</code> — العناوين والنصوص بترجع باللغة المطلوبة، ولو الترجمة الإنجليزية فاضية بيرجع العربي. الهوم القديمة <code>bookapp/v1/home</code> لسه شغالة لكن هتتشال بعد اعتماد دي.</p>
+          <p><strong>كاش السيرفر (من 1.3.6):</strong> الرد بيتخزّن ~10 دقايق لكل لغة (<code>ar</code>/<code>en</code>). أول طلب بعد المسح = بناء كامل، اللي بعده سريع. أعلام <code>in_wishlist</code> / <code>in_compare</code> بتتظبط على الطلب حسب الضيف/اليوزر من غير إعادة بناء الكتالوج. الهيدر <code>X-BookApp-Cache: HIT|MISS</code> يوضح الحالة. الكاش بيتفرّغ تلقائي عند حفظ Home Builder أو تعديل منتج/تصنيف.</p>
           <p class="ex-label req">Request</p>
           <pre>GET https://books.ay7aaga.com/wp-json/bookapp/v2/home?lang=ar
 X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
@@ -641,11 +646,12 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
             "id": 48206,
             "title": "أي حاجة لبيع الكتب الورقية",
             "subtitle": "في مجموعة أي حاجة.كوم للتسويق الإلكتروني وفرنا أفضل متجر لبيع الكتب الورقية أونلاين",
+            "button_text": "تسوق الآن",
             "imageUrl": "https://books.ay7aaga.com/wp-content/uploads/2025/02/البيت-الابيض-في-عهد-ترامب.jpg",
             "actionType": "category",
             "actionTarget": "198"
           },
-          { "id": 48207, "title": "تخفيضات متجر كتب اي حاجة", "subtitle": "", "imageUrl": "https://...jpg", "actionType": "tag", "actionTarget": "" }
+          { "id": 48207, "title": "تخفيضات متجر كتب اي حاجة", "subtitle": "", "button_text": "", "imageUrl": "https://...jpg", "actionType": "tag", "actionTarget": "" }
         ]
       }
     },
@@ -697,6 +703,85 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
     }
   ]
 }</pre>
+        </div>
+      </article>
+
+      <article class="card" data-tags="bookapp products product-layout v2 components sections builder">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v2/product-layout</span>
+          <span class="auth guest">عام</span>
+          <span class="auth" style="background:#e6f6ec;color:#00733e">شاشة المنتجات</span>
+        </div>
+        <div class="card-body">
+          <p><strong>شاشة المنتجات — سيكشنات منتجات.</strong> نفس فكرة الهوم الجديدة بالظبط. الأنواع المدعومة: <code>products_section</code> و <code>recently_viewed_products</code>. الرد <code>components</code>: مصفوفة مرتبة، كل عنصر <code>{ component, data }</code>. الترتيب والإضافة والحذف والتفعيل كله من ووردبريس → BookApp → <strong>Product Builder</strong> (صفحة مستقلة عن Home Builder، وبتخزن في option منفصل — مش بتأثر على الهوم ولا بتتأثر بيها). الأب يرسم الشاشة بنفس ترتيب المصفوفة — ممكن يتكرر أكتر من سلايدر. السيكشن المرتبط بتيرم «مخفي من التطبيق» بيختفي كله، والمنتجات المخفية بتتشال من <code>products</code>.</p>
+          <p><strong><code>recently_viewed_products</code></strong> بيرجّع نفس الحقول (<code>title</code>, <code>button_text</code>, <code>action_type</code>, <code>action_target</code>, <code>limit</code>) لكن <strong>من غير <code>products</code></strong> — الأب بيجيب آخر المنتجات المشاهدة من عنده حسب الكونفيج ده.</p>
+          <table>
+            <tr><th>حقل في <code>data</code></th><th>المعنى</th></tr>
+            <tr><td dir="ltr"><code>title</code> / <code>button_text</code></td><td>العنوان ونص الزر حسب اللغة</td></tr>
+            <tr><td dir="ltr"><code>action_type</code></td><td><code>all</code> كل المنتجات · <code>sale</code> المخفّض · <code>featured</code> المميز · <code>category</code> / <code>tag</code> / <code>brand</code> / <code>author</code> / <code>publisher</code> (مع <code>action_target</code> = ID الترم) · <code>product</code> (منتج واحد بالـ ID)</td></tr>
+            <tr><td dir="ltr"><code>sort_by</code></td><td><code>newest</code> · <code>oldest</code> · <code>best_selling</code> · <code>price_low_to_high</code> · <code>price_high_to_low</code></td></tr>
+            <tr><td dir="ltr"><code>action_target</code></td><td>ID الترم/المنتج كنص (مطلوب مع category/tag/brand/author/publisher/product، وفاضي مع all/sale/featured)</td></tr>
+            <tr><td dir="ltr"><code>limit</code></td><td>عدد المنتجات 1–24</td></tr>
+            <tr><td dir="ltr"><code>products</code></td><td>كروت منتجات كاملة (نفس شكل كارت المنتج + <code>in_wishlist</code> / <code>in_compare</code> حسب <code>X-BookApp-Guest</code> أو التوكن). المنتجات متوفرة في المخزون بس</td></tr>
+          </table>
+          <p>اللغة: <code>?lang=ar|en</code> أو <code>Accept-Language</code>. لو الترجمة الإنجليزية فاضية بيرجع العربي. لو مفيش سيكشنات متحفوظة لسه بيرجع سيكشنات افتراضية (تخفيضات/مميز/إصدارات حديثة) لحد أول حفظ من الصفحة.</p>
+          <p><strong>كاش السيرفر (من 1.3.6):</strong> نفس آلية <code>/bookapp/v2/home</code> — TTL ~10 دقايق، هيدر <code>X-BookApp-Cache: HIT|MISS</code>، وإبطال تلقائي عند حفظ Product Builder أو تعديل منتج.</p>
+          <p class="ex-label req">Request</p>
+          <pre>GET https://books.ay7aaga.com/wp-json/bookapp/v2/product-layout?lang=ar
+X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
+          <p class="ex-label res">Response 200 (مقصّر)</p>
+<pre>{
+  "lang": "ar",
+  "components": [
+    {
+      "component": "products_section",
+      "data": {
+        "title": "تخفيضات متجر كتب اي حاجة",
+        "button_text": "عرض الكل",
+        "sort_by": "newest",
+        "action_type": "sale",
+        "action_target": "",
+        "limit": 10,
+        "products": [
+          {
+            "id": 47691,
+            "name": "رواية العشيقة الذهبية للكاتبة انجيلا ويلس من روايات عبير",
+            "on_sale": true,
+            "is_in_stock": true,
+            "prices": { "price": "45", "regular_price": "50", "sale_price": "45", "currency_code": "EGP", "currency_symbol": "EGP", "currency_minor_unit": 0 },
+            "images": [{ "id": 47694, "src": "https://...jpg", "alt": "..." }],
+            "in_wishlist": false,
+            "in_compare": false
+          }
+        ]
+      }
+    },
+    {
+      "component": "products_section",
+      "data": {
+        "title": "المنتجات المميزة",
+        "button_text": "عرض الكل",
+        "sort_by": "newest",
+        "action_type": "featured",
+        "action_target": "",
+        "limit": 10,
+        "products": [ /* ... */ ]
+      }
+    },
+    {
+      "component": "recently_viewed_products",
+      "data": {
+        "title": "شاهدتها مؤخرًا",
+        "button_text": "عرض الكل",
+        "action_type": "all",
+        "action_target": "",
+        "limit": 10
+      }
+    }
+  ]
+}</pre>
+          <p class="ex-label">ملاحظة: كومبوننت <code>recently_viewed_products</code> مفيهوش مفتاح <code>products</code> — الأب هو اللي بيجيب آخر المنتجات المشاهدة عنده حسب <code>action_type</code> / <code>action_target</code> / <code>limit</code>.</p>
         </div>
       </article>
 
@@ -855,7 +940,7 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
 
     <section id="account" data-group="bookapp auth">
       <h2>حساب</h2>
-      <p class="lead">التوكن JWT. الافتراضي صالح 30 يوم. بعد اللوجين/التسجيل المفضلة بتاعة الزائر بتندمج في الحساب.</p>
+      <p class="lead">التوكن JWT. الافتراضي صالح سنة (31536000 ثانية). بعد اللوجين/التسجيل المفضلة بتاعة الزائر بتندمج في الحساب.</p>
 
       <article class="card" data-tags="bookapp auth login">
         <div class="card-head">
@@ -867,13 +952,12 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
           <p class="ex-label req">Request body</p>
 <pre>{
   "username": "bookapp-app",
-  "password": "BookApp#2026Test",
-  "expires_in": 2592000
+  "password": "BookApp#2026Test"
 }</pre>
           <p class="ex-label res">Response 200</p>
 <pre>{
   "token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...",
-  "expires_in": 2592000,
+  "expires_in": 31536000,
   "user": {
     "id": 1277,
     "email": "app.tester@books.ay7aaga.com",
@@ -1111,9 +1195,322 @@ Authorization: Bearer &lt;jwt&gt;</pre>
       </article>
     </section>
 
+    <section id="devices" data-group="bookapp auth">
+      <h2>أجهزة وإشعارات FCM</h2>
+      <p class="lead">التوكنات مربوطة بـ JWT user فقط (مش guest). يوزر واحد يقدر يسجّل أكتر من جهاز. الأدمن يضبط Service Account من ووردبريس → BookApp → <strong>إشعارات FCM</strong>، ويعمل حملات من CPT <strong>الإشعارات</strong>. الإرسال عبر FCM HTTP v1 + Action Scheduler كل 5 دقايق. استهداف السلة من WooCommerce persistent cart (لازم الأب يستخدم Store API وهو مسجّل دخول). التوثيق الكامل (توكنات + push + صندوق + تنظيف): <a href="bookapp-notifications-docs.html">bookapp-notifications-docs.html</a>.</p>
+
+      <article class="card" data-tags="bookapp fcm devices push">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/devices/fcm</span>
+          <span class="auth jwt">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>قائمة توكنات FCM المسجّلة لليوزر الحالي.</p>
+          <p class="ex-label req">Request</p>
+<pre>GET https://books.ay7aaga.com/wp-json/bookapp/v1/devices/fcm
+Authorization: Bearer &lt;token&gt;</pre>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "user_id": 1277,
+  "tokens": [
+    {
+      "token": "fcm-device-token...",
+      "platform": "android",
+      "updated_at": "2026-09-18T13:00:00+00:00"
+    }
+  ],
+  "count": 1
+}</pre>
+        </div>
+      </article>
+
+      <article class="card" data-tags="bookapp fcm devices push register">
+        <div class="card-head">
+          <span class="method POST">POST</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/devices/fcm</span>
+          <span class="auth jwt">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>تسجيل أو تحديث توكن جهاز. لو التوكن موجود بيتحدّث <code>updated_at</code> (والـ platform لو اتبعت). حد أقصى 20 جهاز لكل يوزر.</p>
+          <table>
+            <tr><th>token</th><td>مطلوب — FCM registration token</td></tr>
+            <tr><th>platform</th><td>اختياري: <code>android</code> أو <code>ios</code> — أو من هيدر <code>X-BookApp-Platform</code></td></tr>
+          </table>
+          <p class="ex-label req">Request</p>
+<pre>POST https://books.ay7aaga.com/wp-json/bookapp/v1/devices/fcm
+Authorization: Bearer &lt;token&gt;
+Content-Type: application/json
+X-BookApp-Platform: android
+
+{
+  "token": "fcm-device-token...",
+  "platform": "android"
+}</pre>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "ok": true,
+  "user_id": 1277,
+  "tokens": [ { "token": "fcm-device-token...", "platform": "android", "updated_at": "2026-09-18T13:00:00+00:00" } ],
+  "count": 1
+}</pre>
+          <p class="ex-label res">Errors</p>
+          <ul>
+            <li><code>401 bookapp_auth_required</code> — من غير JWT</li>
+            <li><code>400 bookapp_invalid_fcm_token</code> — توكن فاضي أو قصير</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="card" data-tags="bookapp fcm devices push unregister">
+        <div class="card-head">
+          <span class="method DELETE">DELETE</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/devices/fcm</span>
+          <span class="auth jwt">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>حذف توكن جهاز (عند logout أو إلغاء الإشعارات).</p>
+          <p class="ex-label req">Request</p>
+<pre>DELETE https://books.ay7aaga.com/wp-json/bookapp/v1/devices/fcm
+Authorization: Bearer &lt;token&gt;
+Content-Type: application/json
+
+{
+  "token": "fcm-device-token..."
+}</pre>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "ok": true,
+  "user_id": 1277,
+  "tokens": [],
+  "count": 0
+}</pre>
+        </div>
+      </article>
+
+      <article class="card" data-tags="bookapp web-push browser">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/devices/web-push</span>
+          <span class="auth">عام</span>
+        </div>
+        <div class="card-body">
+          <p>مفتاح VAPID العام لاشتراك المتصفح. مش للأب. الإشعار يوصل والنافذة مقفولة طالما عملية المتصفح شغالة في الخلفية.</p>
+<pre>{ "public_key": "BEl..." }</pre>
+        </div>
+      </article>
+      <article class="card" data-tags="bookapp web-push browser">
+        <div class="card-head">
+          <span class="method POST">POST</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/devices/web-push</span>
+          <span class="auth jwt">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>تسجيل <code>PushSubscription</code>. الحملات بتبعت له مع توكنات FCM.</p>
+<pre>POST https://books.ay7aaga.com/wp-json/bookapp/v1/devices/web-push
+Authorization: Bearer &lt;token&gt;
+Content-Type: application/json
+
+{
+  "endpoint": "https://fcm.googleapis.com/fcm/send/...",
+  "keys": { "p256dh": "...", "auth": "..." }
+}</pre>
+        </div>
+      </article>
+      <article class="card" data-tags="bookapp web-push browser">
+        <div class="card-head">
+          <span class="method DELETE">DELETE</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/devices/web-push</span>
+          <span class="auth jwt">JWT</span>
+        </div>
+        <div class="card-body">
+<pre>{ "endpoint": "https://fcm.googleapis.com/fcm/send/..." }</pre>
+        </div>
+      </article>
+
+      <article class="card" data-tags="bookapp notifications admin fcm">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">— أدمن فقط (مش REST للأب)</span>
+          <span class="auth jwt">Admin</span>
+        </div>
+        <div class="card-body">
+          <p><strong>حملات الإشعارات</strong> من ووردبريس → BookApp → الإشعارات (CPT). الحقول: اسم داخلي، عنوان/نص/صورة/deeplink (عربي)، حالة <code>pending|running|done|failed</code>، وقت بدء، نوع <code>all_users|users|cart|order</code>.</p>
+          <ul>
+            <li><code>all_users</code> — كل اليوزرز اللي عندهم توكن FCM</li>
+            <li><code>users</code> — يوزرات محددة بـ IDs مفصولة بفاصلة. الإشعار لليوزرات دول بس</li>
+            <li><code>cart</code> — بدون فلتر: كل اليوزرز (حتى سلة فاضية). مع فلتر منتجات/كاتيجوري/براند/attribute: من WooCommerce persistent cart</li>
+            <li><code>order</code> — فلتر منتجات اختياري + حالة أوردر + فترة تاريخ + كلمة في order notes</li>
+          </ul>
+          <p>فلتر كاتيجوري/براند/attribute = ID واحد (يتحل لمنتجات). منتجات = IDs متعددة. عند <code>failed</code> يتوفر تحميل لوج أخطاء من الأدمن. زر <strong>تنفيذ الآن</strong> بيبعت الحملة فورًا من غير انتظار كورون الـ 5 دقايق. إعدادات المفتاح: BookApp → إشعارات FCM (رفع Service Account JSON).</p>
+          <p>كل إشعار يُرسل ليوزر بيتخزن في صندوق الإشعارات (جدول <code>wp_bookapp_user_notifications</code>): العنوان والنص والصورة والـ deeplink ووقت الإرسال وحالة مقروء/لا. كرون شهري بيمسح اللي أقدم من 6 شهور. شوف قسم <a href="#inbox">صندوق إشعارات اليوزر</a>.</p>
+        </div>
+      </article>
+    </section>
+
+    <section id="inbox" data-group="bookapp auth">
+      <h2>صندوق إشعارات اليوزر</h2>
+      <p class="lead">سجل in-app لكل إشعار اتبعت لليوزر (من حملات الأدمن). JWT مطلوب. الـ push بيبعت كمان <code>notification_id</code> في data عشان الأب يفتح الإشعار ويعلّمه مقروء. التنظيف التلقائي: كل شهر تقريباً، مسح السجلات الأقدم من 6 شهور. التفاصيل وأمثلة الـ POST في <a href="bookapp-notifications-docs.html">bookapp-notifications-docs.html</a>.</p>
+
+      <article class="card" data-tags="bookapp notifications inbox">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/notifications</span>
+          <span class="auth jwt">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>قائمة إشعارات اليوزر الحالي (الأحدث أولاً).</p>
+          <table>
+            <tr><th>page</th><td>اختياري — افتراضي 1</td></tr>
+            <tr><th>per_page</th><td>اختياري — افتراضي 20، حد أقصى 50</td></tr>
+            <tr><th>unread</th><td>اختياري — <code>1</code> / <code>true</code> = غير المقروء فقط</td></tr>
+          </table>
+          <p class="ex-label req">Request</p>
+<pre>GET https://books.ay7aaga.com/wp-json/bookapp/v1/notifications?page=1&amp;per_page=20
+Authorization: Bearer &lt;token&gt;</pre>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "items": [
+    {
+      "id": 42,
+      "campaign_id": 8812,
+      "title": "عرض جديد",
+      "body": "خصم على روايات مختارة",
+      "image": "https://books.ay7aaga.com/.../banner.jpg",
+      "deeplink": "bookapp://product/47691",
+      "sent_at": "2026-09-18T15:00:00+03:00",
+      "seen_at": null,
+      "seen": false
+    }
+  ],
+  "total": 1,
+  "total_pages": 1,
+  "page": 1,
+  "per_page": 20,
+  "unread_count": 1
+}</pre>
+        </div>
+      </article>
+
+      <article class="card" data-tags="bookapp notifications inbox unread">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/notifications/unread-count</span>
+          <span class="auth jwt">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>عدد غير المقروء فقط (للـ badge).</p>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "user_id": 1277,
+  "unread_count": 3
+}</pre>
+        </div>
+      </article>
+
+      <article class="card" data-tags="bookapp notifications inbox get">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/notifications/{id}</span>
+          <span class="auth jwt">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>تفاصيل إشعار واحد لليوزر الحالي (مش بيعلّمه مقروء).</p>
+          <p class="ex-label res">Errors</p>
+          <ul>
+            <li><code>404 bookapp_notification_not_found</code></li>
+            <li><code>401 bookapp_auth_required</code></li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="card" data-tags="bookapp notifications inbox read">
+        <div class="card-head">
+          <span class="method POST">POST</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/notifications/{id}/read</span>
+          <span class="auth jwt">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>تعليم إشعار كمقروء (<code>seen_at</code>). لو كان مقروء قبل كده بيرجع نفس الحالة. ابعت <code>Content-Type: application/json</code> وبودي <code>{}</code>.</p>
+          <p class="ex-label req">Request</p>
+<pre>POST https://books.ay7aaga.com/wp-json/bookapp/v1/notifications/42/read
+Authorization: Bearer &lt;token&gt;</pre>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "ok": true,
+  "notification": {
+    "id": 42,
+    "campaign_id": 8812,
+    "title": "عرض جديد",
+    "body": "خصم على روايات مختارة",
+    "image": "https://books.ay7aaga.com/.../banner.jpg",
+    "deeplink": "bookapp://product/47691",
+    "sent_at": "2026-09-18T15:00:00+03:00",
+    "seen_at": "2026-09-18T16:10:00+03:00",
+    "seen": true
+  },
+  "unread_count": 0
+}</pre>
+        </div>
+      </article>
+
+      <article class="card" data-tags="bookapp notifications inbox read-all">
+        <div class="card-head">
+          <span class="method POST">POST</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/notifications/read-all</span>
+          <span class="auth jwt">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>تعليم كل إشعارات اليوزر كمقروءة. ابعت <code>Content-Type: application/json</code> وبودي <code>{}</code>.</p>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "ok": true,
+  "marked": 3,
+  "unread_count": 0
+}</pre>
+        </div>
+      </article>
+    </section>
+
     <section id="catalog" data-group="bookapp">
       <h2>منتجات ومؤلفين وتقييم</h2>
-      <p class="lead">قائمة الكتب والفلاتر من Store API. التفاصيل المجمّعة والمؤلفين من BookApp API. كارت المنتج الواحد بيتكرر في الهوم / المفضلة / المقارنة / related. القوائم (هوم، Store API، related) بترجع الكتب المتاحة فقط — نفاد المخزون مش بيظهر. صفحة المنتج بالمعرف والمفضلة/المقارنة ممكن ترجّع كتاب نفد عشان المستخدم يشوفه. الكتاب أو المؤلف/الناشر المتعلّم «مخفي من التطبيق» في ووردبريس مش بيظهر هنا خالص (راجع قاعدة «العرض في التطبيق» فوق).</p>
+      <p class="lead">قائمة الكتب والفلاتر من Store API. التفاصيل المجمّعة والمؤلفين من BookApp API. كارت المنتج الواحد بيتكرر في الهوم / المفضلة / المقارنة / related. القوائم (هوم، Store API، related) بترجع الكتب المتاحة فقط — نفاد المخزون مش بيظهر. صفحة المنتج بالمعرف والمفضلة/المقارنة ممكن ترجّع كتاب نفد عشان المستخدم يشوفه. الكتاب أو المؤلف/الناشر المتعلّم «مخفي من التطبيق» في ووردبريس مش بيظهر هنا خالص (راجع قاعدة «العرض في التطبيق» فوق). دوكس الموبايل لفلتر البراندات جوه التصنيف: <a href="bookapp-mobile-update-catalog-brand-filters.html">bookapp-mobile-update-catalog-brand-filters.html</a>.</p>
+
+      <article class="card" data-tags="bookapp catalog filter brand">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/catalog/filters</span>
+          <span class="auth guest">عام</span>
+        </div>
+        <div class="card-body">
+<p>براندات متاحة للفلترة جوه تصنيف (مع عدّادات الكتب المتوفرة والظاهرة في التطبيق). بدون <code>category</code> = كل البراندات. بعد اختيار براند فلتر المنتجات من Store API بـ <code>category</code> + <code>brand</code>.</p>
+<table>
+  <tr><th>باراميتر</th><th>مثال</th></tr>
+  <tr><td><code>category</code></td><td>187 — سور الأزبكية (يشمل الفرعي). اختياري</td></tr>
+</table>
+<p class="ex-label req">Request</p><pre>GET https://books.ay7aaga.com/wp-json/bookapp/v1/catalog/filters?category=187</pre>
+<p class="ex-label res">Response 200</p><pre>{
+  "category": {
+    "id": 187,
+    "name": "سور الأزبكية",
+    "slug": "سور-الأزبكية",
+    "count": 4295
+  },
+  "brands": [
+    {
+      "id": 5632,
+      "name": "اتش",
+      "slug": "h",
+      "count": 108,
+      "image": null
+    }
+  ]
+}</pre>
+<p>فلترة القائمة بعد الاختيار:</p>
+<pre>GET https://books.ay7aaga.com/wp-json/wc/store/v1/products?category=187&amp;brand=5632&amp;per_page=20&amp;page=1</pre>
+<p>تصنيف مش موجود / مخفي من التطبيق: <code>404 bookapp_category_missing</code>.</p>
+</div>
+      </article>
 
       <article class="card" data-tags="bookapp product">
         <div class="card-head">
@@ -1273,6 +1670,75 @@ Authorization: Bearer &lt;jwt&gt;</pre>
   ],
   "page": 1
 }</pre>
+        </div>
+      </article>
+    </section>
+
+    <section id="ai" data-group="bookapp">
+      <h2>الذكاء الاصطناعي والبحث (Algolia)</h2>
+      <p class="lead">المزايا دي تحت التجربة: متاحة بس لإيميلات التجربة المتسجلة في wp-admin → AI Setting، لحد ما تتفتح للكل. التطبيق يبعت JWT، ينادي <code>ai/status</code>، وما يعرضش أي حاجة منها غير لو القيمة <code>true</code>. <code>chat: true</code> معناها إن مسار الشات متاح للمستخدم ده.</p>
+      <article class="card" data-tags="bookapp ai status">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/ai/status</span>
+          <span class="auth guest">عام (JWT اختياري)</span>
+        </div>
+        <div class="card-body">
+<p class="ex-label res">Response 200</p><pre>{ "search": true, "chat": true }</pre>
+<p><code>search: false</code> = المستخدم مش من المصرّح لهم، أو الفهرسة لسه ما خلصتش. كمّل بالبحث القديم.</p>
+        </div>
+      </article>
+      <article class="card" data-tags="bookapp ai search algolia">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/search</span>
+          <span class="auth guest">JWT (إيميل مصرّح)</span>
+        </div>
+        <div class="card-body">
+<table>
+  <tr><th>باراميتر</th><th>الوصف</th></tr>
+  <tr><td><code>q</code></td><td>نص البحث. فاضي = كل المتاح</td></tr>
+  <tr><td><code>author</code> / <code>publisher</code> / <code>category</code> / <code>brand</code></td><td>Term ID (رقم)</td></tr>
+  <tr><td><code>sort</code></td><td><code>newest</code> للأحدث، من غيره الترتيب بالصلة</td></tr>
+  <tr><td><code>page</code> / <code>per_page</code></td><td>افتراضي 1 / 20 — أقصى per_page 50</td></tr>
+</table>
+<p>الكتب غير المتوفرة أو المخفية من التطبيق مش بترجع. <code>items</code> نفس كارت المنتج المستخدم في باقي BookApp API. <code>total</code> رقم تقريبي من Algolia في النتائج الكبيرة.</p>
+<p class="ex-label req">Request</p><pre>GET https://books.ay7aaga.com/wp-json/bookapp/v1/search?q=%D9%86%D8%AC%D9%8A%D8%A8&amp;sort=newest&amp;page=1
+Authorization: Bearer {token}</pre>
+<p class="ex-label res">Response 200</p><pre>{ "items": [ { "id": 123, "name": "...", "prices": {}, "in_wishlist": false } ],
+  "total": 42, "page": 1, "per_page": 20, "total_pages": 3 }</pre>
+<p class="ex-label res">أخطاء</p><pre>404 rest_no_route             المستخدم غير مصرّح (أو بدون توكن)
+401 bookapp_invalid_token     توكن منتهي أو غلط
+503 bookapp_search_unavailable الفهرسة لسه ما اتعملتش
+502 bookapp_search_failed     مشكلة في خدمة البحث</pre>
+        </div>
+      </article>
+      <article class="card" data-tags="bookapp ai chat">
+        <div class="card-head">
+          <span class="method POST">POST</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/ai/chat</span>
+          <span class="auth guest">JWT (إيميل مصرّح)</span>
+        </div>
+        <div class="card-body">
+<p>رسالة للشات: بحث وتصفح، تفاصيل كتاب، مفضلة، سلة، لينك شراء. السيرفر مش بيحفظ المحادثة: ابعت آخر 10 رسائل في <code>history</code>، ومع كل رد للمساعد ابعت <code>product_ids</code> بتاعة الكروت اللي عرضتها بنفس الترتيب. أقصى طول للرسالة 1000 حرف، و30 رسالة كل 10 دقايق.</p>
+<p class="ex-label req">Request</p><pre>POST https://books.ay7aaga.com/wp-json/bookapp/v1/ai/chat
+Authorization: Bearer {token}
+Content-Type: application/json
+
+{ "message": "ضيف التاني للسلة",
+  "history": [
+    { "role": "user", "content": "روايات نجيب محفوظ" },
+    { "role": "assistant", "content": "دي المتاح", "product_ids": [38628, 33698] }
+  ] }</pre>
+<p class="ex-label res">Response 200</p><pre>{ "reply": "...",
+  "products": [ { "id": 33698, "name": "...", "price": "EGP 225", "image": "https://...", "permalink": "https://...", "buy_url": "https://..." } ],
+  "actions": [ { "type": "add_to_cart", "product_id": 33698, "quantity": 1 } ] }</pre>
+<p><b>مهم للتطبيق:</b> <code>add_to_cart</code> السيرفر ما بينفذوش. التطبيق ينفذه على سلته (<code>POST wc/store/v1/cart/add-item</code> بنفس <code>Cart-Token</code>) ويعرض النتيجة. <code>wishlist_added</code> اتنفذ فعلًا على السيرفر، حدّث المفضلة بس. <code>reply</code> نص عادي.</p>
+<p class="ex-label res">أخطاء</p><pre>400 bookapp_empty_message
+404 rest_no_route              غير مصرّح
+429 bookapp_chat_rate_limit
+502 bookapp_chat_failed        مشكلة في خدمة الشات
+503 bookapp_chat_unavailable   لسه مش متظبط</pre>
         </div>
       </article>
     </section>
@@ -1630,18 +2096,20 @@ Content-Type: application/json
         <div class="card-head"><span class="method GET">GET</span><span class="path">https://books.ay7aaga.com/wp-json/wc/store/v1/products</span><span class="auth guest">عام</span></div>
         <div class="card-body">
           <p>قائمة الكتب. BookApp بيفلتر نفاد المخزون تلقائيًا — الرد <code>instock</code> و <code>onbackorder</code> فقط. مش محتاج تبعت <code>stock_status</code>.</p>
+          <p>نصوص Store API (الاسم، الوصف، التصنيف، الكاتب) بترجع يونيكود جاهز للعرض في الأب. الشرطة بين العنوان والمؤلف بتظهر كـ <code>–</code> مش الكيان <code>&amp;#8211;</code>.</p>
           <table>
             <tr><th>باراميتر</th><th>مثال</th></tr>
             <tr><td dir="ltr"><code>page</code> / <code>per_page</code></td><td>1 / 20</td></tr>
             <tr><td dir="ltr"><code>search</code></td><td>نجيب محفوظ</td></tr>
             <tr><td dir="ltr"><code>category</code></td><td>198 إصدارات حديثة — 187 سور الأزبكية</td></tr>
+            <tr><td dir="ltr"><code>brand</code></td><td>5632 اتش — يتوافق مع <code>/bookapp/v1/catalog/filters</code></td></tr>
             <tr><td dir="ltr"><code>attributes[0][attribute]</code> + <code>attributes[0][term_id]</code></td><td>Store API مش بيقبل <code>attribute</code> / <code>attribute_term</code> (دول <code>wc/v3</code>). استخدم المصفوفة: <code>pa_writer</code> + رقم المؤلف من <code>/bookapp/v1/authors</code></td></tr>
             <tr><td dir="ltr"><code>min_price</code> / <code>max_price</code></td><td>بالعملة الصغرى حسب الموقع</td></tr>
             <tr><td dir="ltr"><code>orderby</code></td><td>date, price, popularity</td></tr>
             <tr><td dir="ltr"><code>on_sale</code></td><td>true</td></tr>
           </table>
           <p class="ex-label req">Request</p>
-          <pre>GET https://books.ay7aaga.com/wp-json/wc/store/v1/products?per_page=20&amp;search=رواية&amp;lang=ar
+          <pre>GET https://books.ay7aaga.com/wp-json/wc/store/v1/products?category=187&amp;brand=5632&amp;per_page=20&amp;lang=ar
 GET https://books.ay7aaga.com/wp-json/wc/store/v1/products?attributes[0][attribute]=pa_writer&amp;attributes[0][term_id]=2786&amp;per_page=20&amp;page=1&amp;lang=ar
 GET https://books.ay7aaga.com/wp-json/wc/store/v1/products?attributes[0][attribute]=pa_publisher&amp;attributes[0][term_id]=374&amp;per_page=20&amp;page=1&amp;lang=ar</pre>
           <p class="ex-label res">Response 200 — مصفوفة. كل عنصر فيه حقول كتير من ووكومرس؛ ده الشكل المختصر اللي الأب محتاجه</p>

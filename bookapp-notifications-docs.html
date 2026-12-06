@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BookApp — الإشعارات</title>
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #fff;
+      --ink: #122033;
+      --muted: #5b6b7c;
+      --line: #e4e9ef;
+      --blue: #1d4ed8;
+      --blue-soft: #e8eefc;
+      --get: #0f766e;
+      --post: #1d4ed8;
+      --del: #b91c1c;
+      --shadow: 0 10px 30px rgba(18, 32, 51, .06);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font: 16px/1.7 "Segoe UI", Tahoma, Arial, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+    }
+    header {
+      background: #0f2744;
+      color: #fff;
+      padding: 28px 20px 22px;
+    }
+    header .wrap, main, footer .wrap { max-width: 1080px; margin: 0 auto; }
+    header h1 { margin: 0 0 6px; font-size: 28px; }
+    header p { margin: 0; color: #c9d6e6; }
+    .base {
+      display: inline-block;
+      margin-top: 14px;
+      background: #16355a;
+      color: #dbeafe;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-family: Consolas, monospace;
+      font-size: 14px;
+      direction: ltr;
+    }
+    main { padding: 0 20px; }
+    nav.toc {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin: 20px 0;
+      box-shadow: var(--shadow);
+    }
+    nav.toc a { color: var(--blue); text-decoration: none; }
+    nav.toc ul { margin: 8px 0 0; padding-right: 18px; }
+    section { margin: 28px 0 40px; }
+    h2 { margin: 0 0 8px; font-size: 22px; }
+    h3 { margin: 18px 0 8px; font-size: 17px; }
+    .lead { color: var(--muted); margin: 0 0 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      margin: 12px 0;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card-head {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      background: #fbfcfe;
+    }
+    .method {
+      font: 700 12px/1 Consolas, monospace;
+      color: #fff;
+      padding: 5px 8px;
+      border-radius: 6px;
+      min-width: 64px;
+      text-align: center;
+    }
+    .GET { background: var(--get); }
+    .POST { background: var(--post); }
+    .DELETE { background: var(--del); }
+    .path {
+      font-family: Consolas, "Courier New", monospace;
+      direction: ltr;
+      text-align: left;
+      flex: 1;
+      word-break: break-all;
+    }
+    .auth {
+      font-size: 12px;
+      background: var(--blue-soft);
+      color: #1e3a8a;
+      padding: 4px 8px;
+      border-radius: 999px;
+    }
+    .card-body { padding: 14px; }
+    .card-body p { margin: 0 0 10px; }
+    pre, code {
+      font-family: Consolas, "Courier New", monospace;
+      direction: ltr;
+      text-align: left;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 12px;
+      border-radius: 10px;
+      overflow: auto;
+      font-size: 13px;
+      margin: 8px 0 0;
+    }
+    .ex-label {
+      margin: 14px 0 0;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .03em;
+    }
+    .ex-label.req { color: #1d4ed8; }
+    .ex-label.res { color: #0f766e; }
+    .ex-label.err { color: #b91c1c; }
+    table { width: 100%; border-collapse: collapse; margin: 8px 0 0; }
+    th, td { border-bottom: 1px solid var(--line); padding: 8px; text-align: right; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 13px; width: 28%; }
+    .note {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      padding: 12px 14px;
+      border-radius: 10px;
+      margin: 12px 0;
+    }
+    .warn {
+      background: #fde8e8;
+      border: 1px solid #f5b5b5;
+      padding: 12px 14px;
+      border-radius: 10px;
+      margin: 12px 0;
+      color: #7f1d1d;
+    }
+    .ok {
+      background: #ecfdf3;
+      border: 1px solid #86efac;
+      padding: 12px 14px;
+      border-radius: 10px;
+      margin: 12px 0;
+    }
+    ol.app { padding-right: 22px; }
+    ol.app li { margin: 6px 0; }
+    footer { padding: 24px 20px 40px; color: var(--muted); }
+    footer a { color: var(--blue); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>BookApp — الإشعارات</h1>
+      <p>توكنات FCM، حملات الأدمن، صندوق إشعارات اليوزر (وقت الإرسال + مقروء/لا)، والتنظيف التلقائي. آخر تحديث: 18 سبتمبر 2026.</p>
+      <div class="base">https://books.ay7aaga.com/wp-json/bookapp/v1</div>
+    </div>
+  </header>
+
+  <main>
+    <nav class="toc">
+      <strong>الأقسام</strong>
+      <ul>
+        <li><a href="#overview">نظرة عامة</a></li>
+        <li><a href="#app">شغل الأب خطوة بخطوة</a></li>
+        <li><a href="#devices">توكنات الأجهزة</a></li>
+        <li><a href="#web">إشعارات المتصفح</a></li>
+        <li><a href="#push">شكل الـ Push</a></li>
+        <li><a href="#inbox">صندوق الإشعارات</a></li>
+        <li><a href="#admin">حملات الأدمن</a></li>
+        <li><a href="#cleanup">التنظيف (6 شهور)</a></li>
+        <li><a href="#errors">الأخطاء</a></li>
+      </ul>
+    </nav>
+
+    <section id="overview">
+      <h2>نظرة عامة</h2>
+      <p class="lead">الإشعارات جزئين: <strong>Push</strong> على الجهاز عبر FCM، و<strong>صندوق داخل الأب</strong> محفوظ على السيرفر. الزائر (guest) مش داخل النظام — لازم JWT.</p>
+      <table>
+        <tr><th>الجزء</th><th>مين بيستخدمه</th><th>فين</th></tr>
+        <tr><td>تسجيل جهاز</td><td>الأب بعد اللوجين</td><td dir="ltr"><code>POST /devices/fcm</code></td></tr>
+        <tr><td>حملة</td><td>الأدمن</td><td>ووردبريس → BookApp → الإشعارات</td></tr>
+        <tr><td>إرسال</td><td>السيرفر</td><td>FCM HTTP v1 + Action Scheduler كل 5 دقايق</td></tr>
+        <tr><td>صندوق اليوزر</td><td>الأب</td><td dir="ltr"><code>/notifications</code></td></tr>
+      </table>
+      <div class="ok">كل حملة بتوصل ليوزر بتتخزن صف واحد: العنوان، النص، الصورة، الـ deeplink، <code>sent_at</code>، و<code>seen_at</code> (فاضي = لسه ماشافهاش).</div>
+      <div class="note">الطلبات الجاهزة في <code>bookapp-api.http</code> — قسم FCM (2b) وقسم صندوق الإشعارات (2c). الكتالوج العام في <a href="bookapp-api-docs.html">bookapp-api-docs.html</a>.</div>
+    </section>
+
+    <section id="app">
+      <h2>شغل الأب خطوة بخطوة</h2>
+      <ol class="app">
+        <li>بعد <code>POST /auth/login</code> خذ الـ JWT واطلب توكن FCM من الجهاز.</li>
+        <li><code>POST /devices/fcm</code> بالتوكن و<code>platform</code> (<code>android</code> أو <code>ios</code>).</li>
+        <li>للـ badge: <code>GET /notifications/unread-count</code>.</li>
+        <li>شاشة الإشعارات: <code>GET /notifications?page=1&amp;per_page=20</code>.</li>
+        <li>لما اليوزر يفتح إشعار (من الشاشة أو من الـ push): <code>POST /notifications/{id}/read</code> مع <code>Content-Type: application/json</code> وبودي <code>{}</code>.</li>
+        <li>من الـ push استخدم <code>data.notification_id</code> كـ <code>{id}</code>، و<code>data.deeplink</code> للتنقّل.</li>
+        <li>«تعليم الكل مقروء»: <code>POST /notifications/read-all</code> بنفس الهيدر والبودي الفاضي.</li>
+        <li>عند الـ logout: <code>DELETE /devices/fcm</code> لنفس التوكن عشان الجهاز مايستقبلش إشعارات الحساب.</li>
+      </ol>
+      <div class="warn">
+        <code>GET /notifications/{id}</code> <strong>ما بيعلّمش</strong> الإشعار مقروء. التعليم يتم بـ <code>POST .../read</code> فقط.
+        طلب POST من غير <code>Content-Type: application/json</code> ممكن يرجع رد فاضي — ابعت دايمًا JSON حتى لو <code>{}</code>.
+      </div>
+    </section>
+
+    <section id="devices">
+      <h2>توكنات الأجهزة</h2>
+      <p class="lead">التوكن مربوط باليوزر الحالي فقط. يوزر واحد يقدر يسجّل أكتر من جهاز (حد أقصى 20). لو نفس التوكن اتبعت تاني بيتحدّث <code>updated_at</code>.</p>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/devices/fcm</span>
+          <span class="auth">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>قائمة توكنات اليوزر الحالي.</p>
+          <p class="ex-label req">Request</p>
+<pre>GET https://books.ay7aaga.com/wp-json/bookapp/v1/devices/fcm
+Authorization: Bearer &lt;jwt&gt;</pre>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "user_id": 1277,
+  "tokens": [
+    {
+      "token": "fcm-device-token...",
+      "platform": "android",
+      "updated_at": "2026-09-18T13:00:00+00:00"
+    }
+  ],
+  "count": 1
+}</pre>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="method POST">POST</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/devices/fcm</span>
+          <span class="auth">JWT</span>
+        </div>
+        <div class="card-body">
+          <table>
+            <tr><th>token</th><td>مطلوب — FCM registration token</td></tr>
+            <tr><th>platform</th><td>اختياري: <code>android</code> أو <code>ios</code> — أو من هيدر <code>X-BookApp-Platform</code></td></tr>
+          </table>
+          <p class="ex-label req">Request</p>
+<pre>POST https://books.ay7aaga.com/wp-json/bookapp/v1/devices/fcm
+Authorization: Bearer &lt;jwt&gt;
+Content-Type: application/json
+X-BookApp-Platform: android
+
+{
+  "token": "fcm-device-token...",
+  "platform": "android"
+}</pre>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "ok": true,
+  "user_id": 1277,
+  "tokens": [
+    { "token": "fcm-device-token...", "platform": "android", "updated_at": "2026-09-18T13:00:00+00:00" }
+  ],
+  "count": 1
+}</pre>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="method DELETE">DELETE</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/devices/fcm</span>
+          <span class="auth">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>حذف توكن جهاز عند الـ logout أو إلغاء الإشعارات على الجهاز.</p>
+          <p class="ex-label req">Request</p>
+<pre>DELETE https://books.ay7aaga.com/wp-json/bookapp/v1/devices/fcm
+Authorization: Bearer &lt;jwt&gt;
+Content-Type: application/json
+
+{ "token": "fcm-device-token..." }</pre>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "ok": true,
+  "user_id": 1277,
+  "tokens": [],
+  "count": 0
+}</pre>
+        </div>
+      </article>
+    </section>
+
+    <section id="web">
+      <h2>إشعارات المتصفح (حتى وهو مقفول)</h2>
+      <p class="lead">ده مش بديل لتوكن الأب. صفحة التيست بتسجّل اشتراك Web Push، والحملات بتبعت له مع توكنات FCM. لازم HTTPS أو <code>localhost</code>، وإذن الإشعارات، وService Worker.</p>
+      <div class="note">Chrome لازم يفضل شغال في الخلفية («Continue running background apps when Google Chrome is closed»). لو العملية اتقفلت من Task Manager، الإشعار يتأجل لحد ما المتصفح يفتح تاني.</div>
+      <article class="card">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/devices/web-push</span>
+          <span class="auth">عام</span>
+        </div>
+        <div class="card-body">
+          <p>المفتاح العام لـ VAPID. الأب الموبايل مش محتاجه.</p>
+          <p class="ex-label res">Response 200</p>
+<pre>{ "public_key": "BEl..." }</pre>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <span class="method POST">POST</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/devices/web-push</span>
+          <span class="auth">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>تسجيل اشتراك المتصفح. <code>endpoint</code> و<code>keys</code> من <code>PushSubscription.toJSON()</code>.</p>
+<pre>{
+  "endpoint": "https://fcm.googleapis.com/fcm/send/...",
+  "keys": { "p256dh": "...", "auth": "..." }
+}</pre>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card-head">
+          <span class="method DELETE">DELETE</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/devices/web-push</span>
+          <span class="auth">JWT</span>
+        </div>
+        <div class="card-body">
+<pre>{ "endpoint": "https://fcm.googleapis.com/fcm/send/..." }</pre>
+        </div>
+      </article>
+    </section>
+
+    <section id="push">
+      <h2>شكل الـ Push</h2>
+      <p class="lead">الإرسال من السيرفر عبر FCM HTTP v1. الأب ما بيناديش FCM بنفسه. الرسالة فيها عنوان ونص للعرض، و<code>data</code> للتنقّل والتعليم كمقروء.</p>
+      <table>
+        <tr><th>حقل</th><th>فين</th><th>الاستخدام</th></tr>
+        <tr><td dir="ltr"><code>notification.title</code></td><td>عرض النظام</td><td>عنوان الإشعار</td></tr>
+        <tr><td dir="ltr"><code>notification.body</code></td><td>عرض النظام</td><td>النص</td></tr>
+        <tr><td dir="ltr"><code>notification.image</code></td><td>عرض النظام</td><td>لو الحملة فيها صورة</td></tr>
+        <tr><td dir="ltr"><code>data.notification_id</code></td><td>data</td><td>معرّف الصف في الصندوق — ابعتوه لـ <code>POST /notifications/{id}/read</code></td></tr>
+        <tr><td dir="ltr"><code>data.deeplink</code></td><td>data</td><td>مثال <code>bookapp://product/47691</code> — فاضي لو مفيش رابط</td></tr>
+        <tr><td dir="ltr"><code>data.title</code> / <code>body</code> / <code>image</code></td><td>data</td><td>نسخة من المحتوى لو الأب عايز يعرضها بنفسه</td></tr>
+      </table>
+      <div class="note">Android click action: <code>FLUTTER_NOTIFICATION_CLICK</code>. الصوت على iOS: <code>default</code>.</div>
+      <div class="note">مثال جاهز بنفس شكل اللي بيوصل على الجهاز: <a href="notification.jsonc"><code>notification.jsonc</code></a>.</div>
+      <p class="ex-label req">مثال data</p>
+<pre>{
+  "notification_id": "42",
+  "deeplink": "bookapp://product/47691",
+  "title": "عرض جديد",
+  "body": "خصم على روايات مختارة",
+  "image": "https://books.ay7aaga.com/.../banner.jpg"
+}</pre>
+    </section>
+
+    <section id="inbox">
+      <h2>صندوق الإشعارات</h2>
+      <p class="lead">سجل اليوزر الحالي فقط. الأحدث أولًا. يوزر تاني يشوف إشعار مش بتاعه → <code>404</code> مش <code>403</code>. الصف بيتكتب لما الحملة توصل لليوزر (حتى لو التوكن فشل بعد كده).</p>
+
+      <h3>شكل العنصر</h3>
+      <table>
+        <tr><th>الحقل</th><th>المعنى</th></tr>
+        <tr><td dir="ltr"><code>id</code></td><td>معرّف الصندوق — نفس <code>notification_id</code> في الـ push</td></tr>
+        <tr><td dir="ltr"><code>campaign_id</code></td><td>معرّف حملة الأدمن. نفس الحملة لنفس اليوزر صف واحد فقط</td></tr>
+        <tr><td dir="ltr"><code>title</code> / <code>body</code></td><td>نص عربي من الحملة</td></tr>
+        <tr><td dir="ltr"><code>image</code> / <code>deeplink</code></td><td>رابط أو <code>null</code></td></tr>
+        <tr><td dir="ltr"><code>sent_at</code></td><td>وقت التسجيل (توقيت الموقع، ISO 8601)</td></tr>
+        <tr><td dir="ltr"><code>seen_at</code></td><td>وقت المشاهدة، أو <code>null</code></td></tr>
+        <tr><td dir="ltr"><code>seen</code></td><td><code>true</code> لو <code>seen_at</code> موجود</td></tr>
+      </table>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/notifications</span>
+          <span class="auth">JWT</span>
+        </div>
+        <div class="card-body">
+          <table>
+            <tr><th>page</th><td>اختياري — افتراضي 1</td></tr>
+            <tr><th>per_page</th><td>اختياري — افتراضي 20، حد أقصى 50</td></tr>
+            <tr><th>unread</th><td>اختياري — <code>1</code> أو <code>true</code> = غير المقروء فقط</td></tr>
+          </table>
+          <p class="ex-label req">Request</p>
+<pre>GET https://books.ay7aaga.com/wp-json/bookapp/v1/notifications?page=1&amp;per_page=20
+Authorization: Bearer &lt;jwt&gt;</pre>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "items": [
+    {
+      "id": 42,
+      "campaign_id": 8812,
+      "title": "عرض جديد",
+      "body": "خصم على روايات مختارة",
+      "image": "https://books.ay7aaga.com/.../banner.jpg",
+      "deeplink": "bookapp://product/47691",
+      "sent_at": "2026-09-18T15:00:00+03:00",
+      "seen_at": null,
+      "seen": false
+    }
+  ],
+  "total": 1,
+  "total_pages": 1,
+  "page": 1,
+  "per_page": 20,
+  "unread_count": 1
+}</pre>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/notifications/unread-count</span>
+          <span class="auth">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>عدد غير المقروء فقط — للـ badge من غير ما تجيب القائمة.</p>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "user_id": 1277,
+  "unread_count": 3
+}</pre>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="method GET">GET</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/notifications/{id}</span>
+          <span class="auth">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>تفاصيل إشعار واحد. مش بيعلّمه مقروء. إشعار مش موجود أو مش بتاع اليوزر → <code>404 bookapp_notification_not_found</code>.</p>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="method POST">POST</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/notifications/{id}/read</span>
+          <span class="auth">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>تعليم إشعار مقروء. لو كان مقروء قبل كده بيرجع نفس الحالة من غير ما يغيّر الوقت.</p>
+          <p class="ex-label req">Request</p>
+<pre>POST https://books.ay7aaga.com/wp-json/bookapp/v1/notifications/42/read
+Authorization: Bearer &lt;jwt&gt;
+Content-Type: application/json
+
+{}</pre>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "ok": true,
+  "notification": {
+    "id": 42,
+    "campaign_id": 8812,
+    "title": "عرض جديد",
+    "body": "خصم على روايات مختارة",
+    "image": "https://books.ay7aaga.com/.../banner.jpg",
+    "deeplink": "bookapp://product/47691",
+    "sent_at": "2026-09-18T15:00:00+03:00",
+    "seen_at": "2026-09-18T16:10:00+03:00",
+    "seen": true
+  },
+  "unread_count": 0
+}</pre>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="method POST">POST</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/notifications/read-all</span>
+          <span class="auth">JWT</span>
+        </div>
+        <div class="card-body">
+          <p>تعليم كل إشعارات اليوزر الحالي كمقروءة.</p>
+          <p class="ex-label req">Request</p>
+<pre>POST https://books.ay7aaga.com/wp-json/bookapp/v1/notifications/read-all
+Authorization: Bearer &lt;jwt&gt;
+Content-Type: application/json
+
+{}</pre>
+          <p class="ex-label res">Response 200</p>
+<pre>{
+  "ok": true,
+  "marked": 3,
+  "unread_count": 0
+}</pre>
+        </div>
+      </article>
+    </section>
+
+    <section id="admin">
+      <h2>حملات الأدمن</h2>
+      <p class="lead">مش REST للأب. من ووردبريس: BookApp → <strong>الإشعارات</strong>. المفتاح: BookApp → <strong>إشعارات FCM</strong> (رفع Service Account JSON).</p>
+      <table>
+        <tr><th>الحقل</th><th>المعنى</th></tr>
+        <tr><td>اسم البوست</td><td>اسم داخلي في الأدمن — مش اللي يظهر لليوزر</td></tr>
+        <tr><td>عنوان / نص / صورة / deeplink</td><td>محتوى الإشعار (عربي)</td></tr>
+        <tr><td>الحالة</td><td dir="ltr"><code>pending</code> → <code>running</code> → <code>done</code> أو <code>failed</code></td></tr>
+        <tr><td>وقت البدء</td><td>بتوقيت الموقع. فاضي = يبدأ مع أول دورة بعد الحفظ</td></tr>
+        <tr><td>النوع</td><td dir="ltr"><code>all_users</code> | <code>users</code> | <code>cart</code> | <code>order</code></td></tr>
+      </table>
+      <h3>الاستهداف</h3>
+      <ul>
+        <li><code>all_users</code> — كل اليوزرز اللي عندهم توكن FCM.</li>
+        <li><code>users</code> — يوزرات محددة بـ IDs مفصولة بفاصلة (مثال <code>12, 45, 90</code>). الإشعار بيتبعت لليوزرات دول بس. الـ ID اللي مش موجود بيتجاهل، ولو مفيش ولا يوزر صحيح الحملة بتفشل.</li>
+        <li><code>cart</code> بدون فلتر — كل اليوزرز. مع فلتر — من WooCommerce persistent cart (لازم الأب يستخدم Store API وهو مسجّل دخول).</li>
+        <li><code>order</code> — فلتر منتجات اختياري + حالة أوردر + فترة تاريخ + كلمة في order notes.</li>
+      </ul>
+      <p>فلتر الكاتيجوري / البراند / الـ attribute = ID واحد (يتحل لمنتجات). فلتر المنتجات = أكتر من ID. عند <code>failed</code> يتوفر تحميل لوج أخطاء من شاشة الإشعار، وزر إعادة الحالة لـ <code>pending</code>.</p>
+      <div class="note">الكرون بتاع الإرسال: Action Scheduler كل 5 دقايق، دفعات 40 يوزر. زر <strong>تنفيذ الآن</strong> في صندوق الحالة بيحفظ الإشعار ويبعت فورًا من غير انتظار الكورون (ووقت البدء المستقبلي بيتجاهل). لو الإشعار لسه مسودة، الزرار بينشره الأول. الإحصائيات على الحملة: عدد المستهدفين / المرسل / التوكنات الفاشلة — مش بديل لصندوق اليوزر.</div>
+    </section>
+
+    <section id="cleanup">
+      <h2>التنظيف (6 شهور)</h2>
+      <p class="lead">عشان الجدول مايكبرش، كرون شهري (Action Scheduler، حوالي كل 30 يوم) بيمسح صفوف الصندوق اللي <code>sent_at</code> أقدم من 183 يوم (~6 شهور). الصفوف الأحدث بتفضل زي ما هي، مقروءة أو لا.</p>
+      <div class="ok">الأب مش محتاج ينادي التنظيف. لو إشعار قديم اختفى من القائمة بعد 6 شهور ده متوقع.</div>
+    </section>
+
+    <section id="errors">
+      <h2>الأخطاء</h2>
+      <table>
+        <tr><th>الكود</th><th>HTTP</th><th>متى</th></tr>
+        <tr><td dir="ltr"><code>bookapp_auth_required</code></td><td>401</td><td>من غير JWT على أي مسار إشعارات أو أجهزة</td></tr>
+        <tr><td dir="ltr"><code>bookapp_invalid_fcm_token</code></td><td>400</td><td>توكن فاضي أو قصير في التسجيل أو الحذف</td></tr>
+        <tr><td dir="ltr"><code>bookapp_invalid_web_push</code></td><td>400</td><td>اشتراك متصفح ناقص أو endpoint مش https</td></tr>
+        <tr><td dir="ltr"><code>bookapp_notification_not_found</code></td><td>404</td><td>المعرّف مش موجود، أو الإشعار بتاع يوزر تاني</td></tr>
+      </table>
+      <div class="warn"><code>POST /notifications/read-all</code> من غير JWT ممكن يرجع <code>403</code> من ووردبريس قبل ما نوصل للكود — نفس المعنى: مش مسجّل دخول. باقي المسارات بترجع <code>401 bookapp_auth_required</code>.</div>
+      <h3>حساب تجريبي</h3>
+      <table>
+        <tr><th>Username</th><td dir="ltr"><code>bookapp-app</code></td></tr>
+        <tr><th>Password</th><td dir="ltr"><code>BookApp#2026Test</code></td></tr>
+        <tr><th>Login</th><td dir="ltr"><code>POST /bookapp/v1/auth/login</code></td></tr>
+      </table>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      BookApp — الإشعارات · الكتالوج الكامل في <a href="bookapp-api-docs.html">bookapp-api-docs.html</a> · طلبات جاهزة في <code>bookapp-api.http</code> (أقسام 2b و 2c)
+    </div>
+  </footer>
+</body>
+</html>
