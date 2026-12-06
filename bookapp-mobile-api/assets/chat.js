@@ -7,7 +7,7 @@
 
 	var TEXT = {
 		ar: {
-			title: 'مساعد الكتب', reset: 'محادثة جديدة', hello: 'أهلًا! قولّي بتدوّر على إيه.',
+			title: 'مساعد الكتب', full: 'ملء الشاشة', store: 'المتجر', reset: 'محادثة جديدة', hello: 'أهلًا! قولّي بتدوّر على إيه.',
 			placeholder: 'اكتب اسم كتاب أو مؤلف…', send: 'إرسال', select: 'اختيار', selected: '✓ مختار',
 			cart: 'أضف للسلة', wish: 'أضف للمفضلة', buy: 'اشترِ الآن', view: 'عرض الكتاب',
 			cartDone: 'اتضاف للسلة ✓ ', openCart: 'افتح السلة', cartFail: 'ماقدرتش أضيفه للسلة، جرّب من صفحة الكتاب.',
@@ -15,7 +15,7 @@
 			slow: 'رسائل كتير، استنى شوية وجرّب تاني.', fail: 'حصلت مشكلة، جرّب تاني (أو حدّث الصفحة).'
 		},
 		en: {
-			title: 'Book assistant', reset: 'New chat', hello: 'Hi! What are you looking for?',
+			title: 'Book assistant', full: 'Full screen', store: 'Store', reset: 'New chat', hello: 'Hi! What are you looking for?',
 			placeholder: 'Book or author name…', send: 'Send', select: 'Select', selected: '✓ Selected',
 			cart: 'Add to cart', wish: 'Add to wishlist', buy: 'Shop this now', view: 'View book',
 			cartDone: 'Added to cart ✓ ', openCart: 'Open cart', cartFail: 'Could not add it. Try from the book page.',
@@ -64,7 +64,14 @@
 	var head = el('div', 'ba-chat__head', t.title);
 	var reset = el('button', 'ba-chat__reset', t.reset);
 	reset.type = 'button';
-	head.appendChild(reset);
+	var nav = link(cfg.full ? cfg.home : cfg.page, cfg.full ? t.store : t.full);
+	nav.className = 'ba-chat__nav';
+	if (lang === 'en' && !cfg.full) {
+		nav.href = cfg.page.replace(/(\/en)?\/ai-chat\/$/, '/en/ai-chat/');
+	}
+	var tools = el('span', 'ba-chat__tools');
+	tools.append(nav, reset);
+	head.appendChild(tools);
 	var log = el('div', 'ba-chat__log');
 	var form = el('form', 'ba-chat__form');
 	var input = el('input');
@@ -75,7 +82,13 @@
 	send.type = 'submit';
 	form.append(input, send);
 	panel.append(head, log, form);
-	root.append(panel, toggle);
+	root.append(panel);
+	if (cfg.full) {
+		root.classList.add('ba-chat--full');
+		panel.hidden = false;
+	} else {
+		root.append(toggle);
+	}
 	document.body.appendChild(root);
 
 	function bubble(role, text) {
@@ -298,4 +311,8 @@
 		render();
 	});
 	render();
+	if (cfg.full) {
+		log.scrollTop = log.scrollHeight;
+		input.focus();
+	}
 })();

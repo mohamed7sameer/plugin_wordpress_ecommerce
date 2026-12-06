@@ -58,7 +58,7 @@ class BookApp_API_AI_Chat {
 			}
 			if ( empty( $answer['tool_calls'] ) ) {
 				return array(
-					'reply'    => trim( (string) ( isset( $answer['content'] ) ? $answer['content'] : '' ) ),
+					'reply'    => self::plain_reply( isset( $answer['content'] ) ? (string) $answer['content'] : '' ),
 					'products' => array_values( array_slice( self::$cards, 0, 6, true ) ),
 					'actions'  => self::$actions,
 				);
@@ -76,6 +76,13 @@ class BookApp_API_AI_Chat {
 		}
 
 		return BookApp_API_Helpers::error( 'bookapp_chat_failed', 'Chat failed. Try again.', 502 );
+	}
+
+	/** Links live on the cards: drop any the model writes, as it can invent them. */
+	private static function plain_reply( $text ) {
+		$text = preg_replace( '/^.*\]\(\s*https?:[^)]*\).*$/mu', '', $text );
+		$text = preg_replace( '~https?://\S+~u', '', $text );
+		return trim( preg_replace( '/\n{3,}/', "\n\n", str_replace( '**', '', $text ) ) );
 	}
 
 	private static function within_rate_limit() {

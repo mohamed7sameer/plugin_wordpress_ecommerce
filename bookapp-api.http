@@ -787,6 +787,7 @@ Content-Type: application/json
   "history": []
 }
 
+### Website full-screen chat page (browser, logged-in tester only): https://books.ay7aaga.com/ai-chat/
 ### AI chat - most popular book (sales + wishlist)
 POST {{bookapp}}/ai/chat
 Authorization: Bearer {{aiToken}}
