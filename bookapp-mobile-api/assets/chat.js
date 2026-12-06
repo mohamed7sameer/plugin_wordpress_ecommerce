@@ -8,7 +8,8 @@
 	var TEXT = {
 		ar: {
 			title: 'مساعد الكتب', full: 'ملء الشاشة', store: 'المتجر', reset: 'محادثة جديدة', hello: 'أهلًا! قولّي بتدوّر على إيه.',
-			placeholder: 'اكتب اسم كتاب أو مؤلف…', send: 'إرسال', select: 'اختيار', selected: '✓ مختار',
+			placeholder: 'اكتب اسم كتاب أو مؤلف…', send: 'إرسال', select: 'اختيار', chosen: 'مختار: ',
+			adding: 'جارٍ الإضافة…', cartSome: 'اتضاف للسلة: ', skipped: 'كتب محتاجة تتفتح من صفحتها: ',
 			cart: 'أضف للسلة', wish: 'أضف للمفضلة', buy: 'اشترِ الآن', view: 'عرض الكتاب',
 			cartDone: 'اتضاف للسلة ✓ ', openCart: 'افتح السلة', cartFail: 'ماقدرتش أضيفه للسلة، جرّب من صفحة الكتاب.',
 			wishDone: 'اتضاف للمفضلة ✓ ', wishFail: 'ماقدرتش أضيفه للمفضلة.', wishLogin: 'سجّل دخول الأول علشان تضيف للمفضلة.',
@@ -16,7 +17,8 @@
 		},
 		en: {
 			title: 'Book assistant', full: 'Full screen', store: 'Store', reset: 'New chat', hello: 'Hi! What are you looking for?',
-			placeholder: 'Book or author name…', send: 'Send', select: 'Select', selected: '✓ Selected',
+			placeholder: 'Book or author name…', send: 'Send', select: 'Select', chosen: 'Selected: ',
+			adding: 'Adding…', cartSome: 'Added to cart: ', skipped: 'Open these from their book page: ',
 			cart: 'Add to cart', wish: 'Add to wishlist', buy: 'Shop this now', view: 'View book',
 			cartDone: 'Added to cart ✓ ', openCart: 'Open cart', cartFail: 'Could not add it. Try from the book page.',
 			wishDone: 'Added to wishlist ✓ ', wishFail: 'Could not add it to the wishlist.', wishLogin: 'Log in first to use the wishlist.',
@@ -127,28 +129,111 @@
 		return row;
 	}
 
-	function select(card, p, toggleButton) {
-		var open = !card.classList.contains('is-selected');
-		log.querySelectorAll('.ba-chat__card.is-selected').forEach(function (other) {
-			other.classList.remove('is-selected');
-			other.querySelector('.ba-chat__actions').remove();
-			var btn = other.querySelector('.ba-chat__select');
-			if (btn) {
-				btn.textContent = t.select;
-				btn.setAttribute('aria-pressed', 'false');
-			}
-		});
-		if (open) {
-			card.classList.add('is-selected');
-			card.appendChild(actions(p));
-			toggleButton.textContent = t.selected;
-			toggleButton.setAttribute('aria-pressed', 'true');
-			card.scrollIntoView({ block: 'nearest' });
+	// The sticky bar of one result group; it acts only on that group's ticked books.
+	function groupBar(picked) {
+		var bar = el('div', 'ba-chat__bar');
+		bar.hidden = true;
+		var count = el('span', 'ba-chat__count');
+		var status = el('span', 'ba-chat__status');
+		status.setAttribute('role', 'status');
+		var row = el('div', 'ba-chat__actions');
+		var busy = false;
+
+		function direct(p) {
+			return p.buy_url !== p.permalink;
 		}
+		function update() {
+			var list = picked();
+			bar.hidden = !list.length;
+			count.textContent = t.chosen + list.length;
+			cart.disabled = buy.disabled = busy || !list.some(direct);
+			wish.disabled = busy || !list.length;
+		}
+		function say(text, href, label) {
+			status.textContent = text;
+			if (href) {
+				status.appendChild(link(href, label));
+			}
+		}
+		// One request at a time: parallel cart writes overwrite each other.
+		function each(list, task) {
+			var done = 0;
+			return list.reduce(function (chain, p) {
+				return chain.then(function () {
+					return task(p).then(function () { done++; }, function () {});
+				});
+			}, Promise.resolve()).then(function () { return done; });
+		}
+		function run(work) {
+			busy = true;
+			update();
+			say(t.adding);
+			work().then(function () {
+				busy = false;
+				update();
+			});
+		}
+		function toCart(thenCheckout) {
+			var list = picked();
+			var ready = list.filter(direct);
+			var skipped = list.length - ready.length;
+			run(function () {
+				// "Buy now" must not add a second copy of a book that is already in the cart.
+				return (thenCheckout ? cartIds() : Promise.resolve([])).then(function (have) {
+					return each(ready, function (p) {
+						return have.indexOf(p.id) > -1 ? Promise.resolve() : addItem(p.id, 1);
+					});
+				}).then(function (done) {
+					refreshCart();
+					if (thenCheckout && done === list.length) {
+						window.location.href = cfg.checkout;
+						return;
+					}
+					var text = done ? t.cartSome + done + '/' + ready.length + ' ✓ ' : t.cartFail + ' ';
+					if (skipped) {
+						text += t.skipped + skipped + ' ';
+					}
+					say(text, done ? cfg.cart : '', t.openCart);
+				}).catch(function () {
+					say(t.cartFail);
+				});
+			});
+		}
+
+		var cart = button(t.cart, function () { toCart(false); });
+		var wish = button(t.wish, function () {
+			if (!cfg.nonce) {
+				say(t.wishLogin);
+				return;
+			}
+			var list = picked();
+			run(function () {
+				return each(list, wishItem).then(function (done) {
+					say(done ? t.wishDone + done + '/' + list.length : t.wishFail);
+				});
+			});
+		});
+		var buy = button(t.buy, function () { toCart(true); });
+		buy.className += ' ba-chat__btn--main';
+		row.append(cart, wish, buy);
+		bar.append(count, row, status);
+		return {
+			node: bar,
+			changed: function () {
+				say('');
+				update();
+			}
+		};
 	}
 
 	function cards(products) {
 		var list = products || [];
+		var many = list.length > 1;
+		var group = el('div', 'ba-chat__group');
+		var checks = [];
+		var bar = many ? groupBar(function () {
+			return list.filter(function (p, i) { return checks[i].checked; });
+		}) : null;
 		list.forEach(function (p, i) {
 			var card = el('div', 'ba-chat__card');
 			if (/^https?:\/\//i.test(p.image)) {
@@ -158,20 +243,38 @@
 				card.appendChild(img);
 			}
 			var info = el('div', 'ba-chat__info');
-			info.appendChild(link(p.permalink, (list.length > 1 ? (i + 1) + '. ' : '') + p.name));
+			info.appendChild(link(p.permalink, (many ? (i + 1) + '. ' : '') + p.name));
 			info.appendChild(el('span', 'ba-chat__price', p.price));
 			card.appendChild(info);
 			// One book needs no choosing: show its actions right away.
-			if (list.length > 1) {
-				var pick = button(t.select, function () { select(card, p, pick); });
-				pick.className += ' ba-chat__select';
-				pick.setAttribute('aria-pressed', 'false');
-				info.appendChild(pick);
+			if (many) {
+				var check = el('input', 'ba-chat__check');
+				check.type = 'checkbox';
+				check.setAttribute('aria-label', t.select + ' ' + p.name);
+				check.addEventListener('change', function () {
+					card.classList.toggle('is-selected', check.checked);
+					bar.changed();
+				});
+				// The whole card toggles the box; links and the box itself keep their own click.
+				card.addEventListener('click', function (event) {
+					if (!event.target.closest('a, input')) {
+						check.click();
+					}
+				});
+				card.classList.add('ba-chat__card--pick');
+				card.appendChild(check);
+				checks.push(check);
 			} else {
 				card.appendChild(actions(p));
 			}
-			log.appendChild(card);
+			group.appendChild(card);
 		});
+		if (bar) {
+			group.appendChild(bar.node);
+		}
+		if (list.length) {
+			log.appendChild(group);
+		}
 		log.scrollTop = log.scrollHeight;
 	}
 
@@ -198,29 +301,62 @@
 	}
 
 	// The cart belongs to this browser session, so the browser adds the item.
-	function addToCart(action) {
-		return fetch(cfg.store + '/cart', { credentials: 'same-origin', headers: headers() })
+	function getCart() {
+		return fetch(cfg.store + '/cart', { credentials: 'same-origin', headers: headers() });
+	}
+
+	function cartIds() {
+		return getCart()
+			.then(function (res) { return res.json(); })
+			.then(function (data) { return (data.items || []).map(function (item) { return item.id; }); });
+	}
+
+	function addItem(id, quantity) {
+		return getCart()
 			.then(function (res) {
 				return fetch(cfg.store + '/cart/add-item', {
 					method: 'POST',
 					credentials: 'same-origin',
 					headers: headers({ Nonce: res.headers.get('Nonce') || '' }),
-					body: JSON.stringify({ id: action.product_id, quantity: action.quantity })
+					body: JSON.stringify({ id: id, quantity: quantity })
 				});
 			})
 			.then(function (res) {
 				if (!res.ok) {
 					throw new Error('cart');
 				}
+			});
+	}
+
+	function refreshCart() {
+		if (window.jQuery) {
+			window.jQuery(document.body).trigger('wc_fragment_refresh').trigger('added_to_cart');
+		}
+	}
+
+	function addToCart(action) {
+		return addItem(action.product_id, action.quantity)
+			.then(function () {
 				var done = bubble('system', t.cartDone);
 				done.appendChild(link(cfg.cart, t.openCart));
-				if (window.jQuery) {
-					window.jQuery(document.body).trigger('wc_fragment_refresh').trigger('added_to_cart');
-				}
+				refreshCart();
 			})
 			.catch(function () {
 				bubble('system', t.cartFail);
 			});
+	}
+
+	function wishItem(p) {
+		return fetch(cfg.wishlist, {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: headers(),
+			body: JSON.stringify({ product_id: p.id })
+		}).then(function (res) {
+			if (!res.ok) {
+				throw new Error('wishlist');
+			}
+		});
 	}
 
 	function addToWishlist(p, btn) {
@@ -229,16 +365,8 @@
 			return;
 		}
 		btn.disabled = true;
-		fetch(cfg.wishlist, {
-			method: 'POST',
-			credentials: 'same-origin',
-			headers: headers(),
-			body: JSON.stringify({ product_id: p.id })
-		})
-			.then(function (res) {
-				if (!res.ok) {
-					throw new Error('wishlist');
-				}
+		wishItem(p)
+			.then(function () {
 				bubble('system', t.wishDone + p.name);
 			})
 			.catch(function () {
