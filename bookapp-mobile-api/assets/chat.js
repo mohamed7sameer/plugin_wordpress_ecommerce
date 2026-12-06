@@ -5,6 +5,27 @@
 		return;
 	}
 
+	var TEXT = {
+		ar: {
+			title: 'مساعد الكتب', reset: 'محادثة جديدة', hello: 'أهلًا! قولّي بتدوّر على إيه.',
+			placeholder: 'اكتب اسم كتاب أو مؤلف…', send: 'إرسال', select: 'اختيار', selected: '✓ مختار',
+			cart: 'أضف للسلة', wish: 'أضف للمفضلة', buy: 'اشترِ الآن', view: 'عرض الكتاب',
+			cartDone: 'اتضاف للسلة ✓ ', openCart: 'افتح السلة', cartFail: 'ماقدرتش أضيفه للسلة، جرّب من صفحة الكتاب.',
+			wishDone: 'اتضاف للمفضلة ✓ ', wishFail: 'ماقدرتش أضيفه للمفضلة.', wishLogin: 'سجّل دخول الأول علشان تضيف للمفضلة.',
+			slow: 'رسائل كتير، استنى شوية وجرّب تاني.', fail: 'حصلت مشكلة، جرّب تاني (أو حدّث الصفحة).'
+		},
+		en: {
+			title: 'Book assistant', reset: 'New chat', hello: 'Hi! What are you looking for?',
+			placeholder: 'Book or author name…', send: 'Send', select: 'Select', selected: '✓ Selected',
+			cart: 'Add to cart', wish: 'Add to wishlist', buy: 'Shop this now', view: 'View book',
+			cartDone: 'Added to cart ✓ ', openCart: 'Open cart', cartFail: 'Could not add it. Try from the book page.',
+			wishDone: 'Added to wishlist ✓ ', wishFail: 'Could not add it to the wishlist.', wishLogin: 'Log in first to use the wishlist.',
+			slow: 'Too many messages. Wait a little.', fail: 'Something went wrong. Try again or refresh the page.'
+		}
+	};
+	var lang = /^en/i.test(document.documentElement.lang) ? 'en' : 'ar';
+	var t = TEXT[lang];
+
 	var KEY = 'bookapp_chat_' + cfg.user;
 	var history = [];
 	try {
@@ -34,14 +55,14 @@
 	}
 
 	var root = el('div', 'ba-chat');
-	root.dir = 'rtl';
+	root.dir = lang === 'en' ? 'ltr' : 'rtl';
 	var toggle = el('button', 'ba-chat__toggle', '💬');
 	toggle.type = 'button';
-	toggle.setAttribute('aria-label', 'مساعد الكتب');
+	toggle.setAttribute('aria-label', t.title);
 	var panel = el('div', 'ba-chat__panel');
 	panel.hidden = true;
-	var head = el('div', 'ba-chat__head', 'مساعد الكتب');
-	var reset = el('button', 'ba-chat__reset', 'محادثة جديدة');
+	var head = el('div', 'ba-chat__head', t.title);
+	var reset = el('button', 'ba-chat__reset', t.reset);
 	reset.type = 'button';
 	head.appendChild(reset);
 	var log = el('div', 'ba-chat__log');
@@ -49,8 +70,8 @@
 	var input = el('input');
 	input.type = 'text';
 	input.maxLength = 1000;
-	input.placeholder = 'اكتب اسم كتاب أو مؤلف…';
-	var send = el('button', '', 'إرسال');
+	input.placeholder = t.placeholder;
+	var send = el('button', '', t.send);
 	send.type = 'submit';
 	form.append(input, send);
 	panel.append(head, log, form);
@@ -64,8 +85,58 @@
 		return node;
 	}
 
+	function button(text, onClick) {
+		var node = el('button', 'ba-chat__btn', text);
+		node.type = 'button';
+		node.addEventListener('click', onClick);
+		return node;
+	}
+
+	function actions(p) {
+		var row = el('div', 'ba-chat__actions');
+		// The server sends a different buy link only for books that can go straight to the cart.
+		if (p.buy_url !== p.permalink) {
+			row.appendChild(button(t.cart, function () {
+				var self = this;
+				self.disabled = true;
+				addToCart({ product_id: p.id, quantity: 1 }).then(function () { self.disabled = false; });
+			}));
+			var buy = link(p.buy_url, t.buy);
+			buy.className = 'ba-chat__btn ba-chat__btn--main';
+			row.appendChild(button(t.wish, function () { addToWishlist(p, this); }));
+			row.appendChild(buy);
+		} else {
+			row.appendChild(button(t.wish, function () { addToWishlist(p, this); }));
+			var view = link(p.permalink, t.view);
+			view.className = 'ba-chat__btn ba-chat__btn--main';
+			row.appendChild(view);
+		}
+		return row;
+	}
+
+	function select(card, p, toggleButton) {
+		var open = !card.classList.contains('is-selected');
+		log.querySelectorAll('.ba-chat__card.is-selected').forEach(function (other) {
+			other.classList.remove('is-selected');
+			other.querySelector('.ba-chat__actions').remove();
+			var btn = other.querySelector('.ba-chat__select');
+			if (btn) {
+				btn.textContent = t.select;
+				btn.setAttribute('aria-pressed', 'false');
+			}
+		});
+		if (open) {
+			card.classList.add('is-selected');
+			card.appendChild(actions(p));
+			toggleButton.textContent = t.selected;
+			toggleButton.setAttribute('aria-pressed', 'true');
+			card.scrollIntoView({ block: 'nearest' });
+		}
+	}
+
 	function cards(products) {
-		(products || []).forEach(function (p, i) {
+		var list = products || [];
+		list.forEach(function (p, i) {
 			var card = el('div', 'ba-chat__card');
 			if (/^https?:\/\//i.test(p.image)) {
 				var img = el('img');
@@ -73,11 +144,19 @@
 				img.alt = '';
 				card.appendChild(img);
 			}
-			var info = el('div');
-			info.appendChild(link(p.permalink, (i + 1) + '. ' + p.name));
+			var info = el('div', 'ba-chat__info');
+			info.appendChild(link(p.permalink, (list.length > 1 ? (i + 1) + '. ' : '') + p.name));
 			info.appendChild(el('span', 'ba-chat__price', p.price));
-			info.appendChild(link(p.buy_url, 'اشتري الآن'));
 			card.appendChild(info);
+			// One book needs no choosing: show its actions right away.
+			if (list.length > 1) {
+				var pick = button(t.select, function () { select(card, p, pick); });
+				pick.className += ' ba-chat__select';
+				pick.setAttribute('aria-pressed', 'false');
+				info.appendChild(pick);
+			} else {
+				card.appendChild(actions(p));
+			}
 			log.appendChild(card);
 		});
 		log.scrollTop = log.scrollHeight;
@@ -85,7 +164,7 @@
 
 	function render() {
 		log.textContent = '';
-		bubble('assistant', 'أهلًا! قولّي بتدوّر على إيه.');
+		bubble('assistant', t.hello);
 		history.forEach(function (m) {
 			bubble(m.role, m.content);
 			cards(m.products);
@@ -120,14 +199,38 @@
 				if (!res.ok) {
 					throw new Error('cart');
 				}
-				var done = bubble('system', 'اتضاف للسلة ✓ ');
-				done.appendChild(link(cfg.cart, 'افتح السلة'));
+				var done = bubble('system', t.cartDone);
+				done.appendChild(link(cfg.cart, t.openCart));
 				if (window.jQuery) {
 					window.jQuery(document.body).trigger('wc_fragment_refresh').trigger('added_to_cart');
 				}
 			})
 			.catch(function () {
-				bubble('system', 'ماقدرتش أضيفه للسلة، جرّب من صفحة الكتاب.');
+				bubble('system', t.cartFail);
+			});
+	}
+
+	function addToWishlist(p, btn) {
+		if (!cfg.nonce) {
+			bubble('system', t.wishLogin);
+			return;
+		}
+		btn.disabled = true;
+		fetch(cfg.wishlist, {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: headers(),
+			body: JSON.stringify({ product_id: p.id })
+		})
+			.then(function (res) {
+				if (!res.ok) {
+					throw new Error('wishlist');
+				}
+				bubble('system', t.wishDone + p.name);
+			})
+			.catch(function () {
+				btn.disabled = false;
+				bubble('system', t.wishFail);
 			});
 	}
 
@@ -174,7 +277,7 @@
 				}, Promise.resolve());
 			})
 			.catch(function (status) {
-				wait.textContent = status === 429 ? 'رسائل كتير، استنى شوية وجرّب تاني.' : 'حصلت مشكلة، جرّب تاني (أو حدّث الصفحة).';
+				wait.textContent = status === 429 ? t.slow : t.fail;
 			})
 			.finally(function () {
 				send.disabled = false;

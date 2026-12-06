@@ -28,6 +28,7 @@ class BookApp_API_Chat_Widget {
 				'chat'  => esc_url_raw( rest_url( BOOKAPP_API_NS . '/ai/chat' ) ),
 				'store' => esc_url_raw( rest_url( 'wc/store/v1' ) ),
 				'cart'  => wc_get_cart_url(),
+				'wishlist' => esc_url_raw( rest_url( BOOKAPP_API_NS . '/wishlist' ) ),
 				'nonce' => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
 				'user'  => get_current_user_id(),
 			)
