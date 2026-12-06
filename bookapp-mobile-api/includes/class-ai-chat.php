@@ -80,7 +80,7 @@ class BookApp_API_AI_Chat {
 
 	/** Links live on the cards: drop any the model writes, as it can invent them. */
 	private static function plain_reply( $text ) {
-		$text = preg_replace( '/^.*\]\(\s*https?:[^)]*\).*$/mu', '', $text );
+		$text = preg_replace( '/^.*\]\([^)]*\).*$/mu', '', $text );
 		$text = preg_replace( '~https?://\S+~u', '', $text );
 		return trim( preg_replace( '/\n{3,}/', "\n\n", str_replace( '**', '', $text ) ) );
 	}
