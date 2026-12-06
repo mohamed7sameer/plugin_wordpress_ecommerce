@@ -20,7 +20,7 @@ class BookApp_API_AI_Chat {
 	private static $actions = array();
 
 	public static function is_ready() {
-		return '' !== BookApp_API_AI_Settings::get()['openai_key'] && BookApp_API_Algolia::is_ready();
+		return '' !== BookApp_API_AI_Settings::provider()['key'] && BookApp_API_Algolia::is_ready();
 	}
 
 	/** @return array|WP_Error { reply, products, actions } */
@@ -68,6 +68,12 @@ class BookApp_API_AI_Chat {
 				);
 			}
 
+			// Some providers (Gemini) may omit tool call ids: give each call one so results match.
+			foreach ( $answer['tool_calls'] as $i => $call ) {
+				if ( empty( $call['id'] ) ) {
+					$answer['tool_calls'][ $i ]['id'] = 'call_' . $round . '_' . $i;
+				}
+			}
 			$messages[] = $answer;
 			foreach ( $answer['tool_calls'] as $call ) {
 				$args       = json_decode( (string) $call['function']['arguments'], true );
@@ -247,20 +253,20 @@ class BookApp_API_AI_Chat {
 	}
 
 	private static function complete( array $messages, $with_tools ) {
-		$s    = BookApp_API_AI_Settings::get();
+		$p    = BookApp_API_AI_Settings::provider();
 		$body = array(
-			'model'    => $s['openai_model'],
+			'model'    => $p['model'],
 			'messages' => $messages,
 		);
 		if ( $with_tools ) {
 			$body['tools'] = self::tools();
 		}
 		$response = wp_remote_post(
-			'https://api.openai.com/v1/chat/completions',
+			$p['url'] . 'chat/completions',
 			array(
 				'timeout' => 60,
 				'headers' => array(
-					'Authorization' => 'Bearer ' . $s['openai_key'],
+					'Authorization' => 'Bearer ' . $p['key'],
 					'Content-Type'  => 'application/json',
 				),
 				'body'    => wp_json_encode( $body ),
@@ -270,7 +276,7 @@ class BookApp_API_AI_Chat {
 		$data = is_wp_error( $response ) ? array() : json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( 200 !== $code || empty( $data['choices'][0]['message'] ) ) {
 			$reason = is_wp_error( $response ) ? $response->get_error_message() : ( isset( $data['error']['code'] ) ? $data['error']['code'] : '' );
-			error_log( 'BookApp chat: OpenAI HTTP ' . $code . ' ' . $reason ); // phpcs:ignore
+			error_log( 'BookApp chat: ' . $p['label'] . ' HTTP ' . $code . ' ' . $reason ); // phpcs:ignore
 			return BookApp_API_Helpers::error( 'bookapp_chat_failed', 'Chat failed. Try again.', 502, array( 'provider_status' => $code ) );
 		}
 		return $data['choices'][0]['message'];

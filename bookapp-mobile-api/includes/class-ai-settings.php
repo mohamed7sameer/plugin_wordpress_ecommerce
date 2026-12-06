@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * «AI Setting»: OpenAI + Algolia keys, and who may use the AI features.
+ * «AI Setting»: OpenAI / Gemini + Algolia keys, and who may use the AI features.
  * Secrets stay server side and are never printed back or returned by the API.
  */
 class BookApp_API_AI_Settings {
@@ -26,8 +26,11 @@ class BookApp_API_AI_Settings {
 			'enabled'        => 1,
 			'access'         => 'testers',
 			'testers'        => '',
+			'provider'       => 'openai',
 			'openai_key'     => '',
 			'openai_model'   => 'gpt-4o-mini',
+			'gemini_key'     => '',
+			'gemini_model'   => 'gemini-2.5-flash',
 			'algolia_app_id' => '',
 			'algolia_key'    => '',
 			'algolia_index'  => 'bookapp_products',
@@ -37,6 +40,30 @@ class BookApp_API_AI_Settings {
 	public static function get() {
 		$saved = get_option( self::OPTION, array() );
 		return array_merge( self::defaults(), is_array( $saved ) ? $saved : array() );
+	}
+
+	/**
+	 * The chat model provider in use: url, key and model. Gemini is called through
+	 * its OpenAI-compatible endpoint, so both share the same request format.
+	 */
+	public static function provider() {
+		$s = self::get();
+		if ( 'gemini' === $s['provider'] ) {
+			return array(
+				'name'  => 'gemini',
+				'label' => 'Gemini',
+				'url'   => 'https://generativelanguage.googleapis.com/v1beta/openai/',
+				'key'   => $s['gemini_key'],
+				'model' => $s['gemini_model'],
+			);
+		}
+		return array(
+			'name'  => 'openai',
+			'label' => 'OpenAI',
+			'url'   => 'https://api.openai.com/v1/',
+			'key'   => $s['openai_key'],
+			'model' => $s['openai_model'],
+		);
 	}
 
 	public static function tester_emails() {
@@ -77,18 +104,22 @@ class BookApp_API_AI_Settings {
 		$new['access']  = ( isset( $in['access'] ) && 'everyone' === $in['access'] ) ? 'everyone' : 'testers';
 		$new['testers'] = isset( $in['testers'] ) ? sanitize_textarea_field( $in['testers'] ) : '';
 
-		foreach ( array( 'openai_model', 'algolia_app_id', 'algolia_index' ) as $key ) {
+		$new['provider'] = ( isset( $in['provider'] ) && 'gemini' === $in['provider'] ) ? 'gemini' : 'openai';
+
+		foreach ( array( 'openai_model', 'gemini_model', 'algolia_app_id', 'algolia_index' ) as $key ) {
 			$new[ $key ] = isset( $in[ $key ] ) ? preg_replace( '/[^A-Za-z0-9._:-]/', '', (string) $in[ $key ] ) : '';
 		}
-		if ( '' === $new['openai_model'] ) {
-			$new['openai_model'] = self::defaults()['openai_model'];
+		foreach ( array( 'openai_model', 'gemini_model' ) as $key ) {
+			if ( '' === $new[ $key ] ) {
+				$new[ $key ] = self::defaults()[ $key ];
+			}
 		}
 		if ( '' === $new['algolia_index'] ) {
 			$new['algolia_index'] = self::defaults()['algolia_index'];
 		}
 
 		// Secret fields are write only: empty keeps the stored value.
-		foreach ( array( 'openai_key', 'algolia_key' ) as $key ) {
+		foreach ( array( 'openai_key', 'gemini_key', 'algolia_key' ) as $key ) {
 			$value = isset( $in[ $key ] ) ? trim( sanitize_text_field( $in[ $key ] ) ) : '';
 			if ( '' !== $value ) {
 				$new[ $key ] = $value;
@@ -113,23 +144,34 @@ class BookApp_API_AI_Settings {
 			$result = BookApp_API_Algolia::start_reindex();
 			self::redirect( is_wp_error( $result ) ? $result->get_error_message() : 'بدأت الفهرسة في الخلفية. حدّث الصفحة لمتابعة التقدم.', is_wp_error( $result ) );
 		}
-		if ( 'test_openai' === $do ) {
-			$result = self::test_openai();
-			self::redirect( is_wp_error( $result ) ? $result->get_error_message() : 'الاتصال بـ OpenAI شغّال والموديل متاح.', is_wp_error( $result ) );
+		if ( 'test_provider' === $do ) {
+			$p      = self::provider();
+			$result = self::test_provider();
+			self::redirect( is_wp_error( $result ) ? $result->get_error_message() : 'الاتصال بـ ' . $p['label'] . ' شغّال والموديل بيرد.', is_wp_error( $result ) );
 		}
 		self::redirect( '' );
 	}
 
-	private static function test_openai() {
-		$s = self::get();
-		if ( '' === $s['openai_key'] ) {
-			return new WP_Error( 'bookapp_openai_key', 'ادخل توكن OpenAI واحفظ الأول.' );
+	/** One tiny completion on the selected provider, so key, model and quota are all checked. */
+	private static function test_provider() {
+		$p = self::provider();
+		if ( '' === $p['key'] ) {
+			return new WP_Error( 'bookapp_ai_key', 'ادخل توكن ' . $p['label'] . ' واحفظ الأول.' );
 		}
-		$response = wp_remote_get(
-			'https://api.openai.com/v1/models/' . rawurlencode( $s['openai_model'] ),
+		$response = wp_remote_post(
+			$p['url'] . 'chat/completions',
 			array(
-				'timeout' => 20,
-				'headers' => array( 'Authorization' => 'Bearer ' . $s['openai_key'] ),
+				'timeout' => 30,
+				'headers' => array(
+					'Authorization' => 'Bearer ' . $p['key'],
+					'Content-Type'  => 'application/json',
+				),
+				'body'    => wp_json_encode(
+					array(
+						'model'    => $p['model'],
+						'messages' => array( array( 'role' => 'user', 'content' => 'ping' ) ),
+					)
+				),
 			)
 		);
 		if ( is_wp_error( $response ) ) {
@@ -137,7 +179,7 @@ class BookApp_API_AI_Settings {
 		}
 		$code = (int) wp_remote_retrieve_response_code( $response );
 		if ( 200 !== $code ) {
-			return new WP_Error( 'bookapp_openai', 'OpenAI رد بكود ' . $code . ' — راجع التوكن واسم الموديل.' );
+			return new WP_Error( 'bookapp_ai_provider', $p['label'] . ' رد بكود ' . $code . ' — راجع التوكن واسم الموديل والرصيد.' );
 		}
 		return true;
 	}
@@ -228,11 +270,30 @@ class BookApp_API_AI_Settings {
 					</tr>
 				</table>
 
+				<h2>موديل الشات</h2>
+				<table class="form-table">
+					<tr>
+						<th scope="row">المزوّد المستخدم</th>
+						<td>
+							<label><input type="radio" name="ai[provider]" value="openai" <?php checked( $s['provider'], 'openai' ); ?>> OpenAI (ChatGPT)</label><br>
+							<label><input type="radio" name="ai[provider]" value="gemini" <?php checked( $s['provider'], 'gemini' ); ?>> Google Gemini</label>
+						</td>
+					</tr>
+				</table>
+
 				<h2>OpenAI (ChatGPT)</h2>
 				<table class="form-table">
 					<?php
 					self::secret_row( 'التوكن (API Key)', 'openai_key', $s['openai_key'] );
 					self::text_row( 'الموديل', 'openai_model', $s['openai_model'] );
+					?>
+				</table>
+
+				<h2>Google Gemini</h2>
+				<table class="form-table">
+					<?php
+					self::secret_row( 'التوكن (API Key)', 'gemini_key', $s['gemini_key'] );
+					self::text_row( 'الموديل', 'gemini_model', $s['gemini_model'], 'مثال: gemini-2.5-flash أو gemini-2.5-pro. أي موديل متاح في Google AI Studio.' );
 					?>
 				</table>
 
@@ -249,7 +310,7 @@ class BookApp_API_AI_Settings {
 
 			<h2>الأدوات</h2>
 			<?php
-			self::action_button( 'test_openai', 'اختبار OpenAI' );
+			self::action_button( 'test_provider', 'اختبار موديل الشات (' . self::provider()['label'] . ')' );
 			self::action_button( 'reindex', 'فهرسة كل المنتجات في Algolia' );
 			?>
 			<p>
