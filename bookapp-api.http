@@ -797,3 +797,16 @@ Content-Type: application/json
   "message": "ايه اشهر كتاب؟",
   "history": []
 }
+
+### AI chat - several books (up to 10 cards in "products"; the reply states the real count)
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "هات لي 10 كتب",
+  "history": [
+    { "role": "user", "content": "عاوز كتاب يشرح بطريقة عملية طرق الإنجاز في العمل والاستمتاع في الحياة" },
+    { "role": "assistant", "content": "الكتاب المتاح هو ...", "product_ids": [] }
+  ]
+}

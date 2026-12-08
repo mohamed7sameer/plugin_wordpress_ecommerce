@@ -15,6 +15,8 @@ class BookApp_API_AI_Chat {
 	const MAX_HISTORY = 10;
 	const MAX_CHARS   = 1000;
 	const RATE_LIMIT  = 30; // Messages per 10 minutes.
+	const MAX_CARDS   = 10; // Cards per answer.
+	const MAX_QUERIES = 8;  // Search phrases per search_books call.
 
 	private static $cards   = array();
 	private static $actions = array();
@@ -66,7 +68,7 @@ class BookApp_API_AI_Chat {
 				}
 				return array(
 					'reply'    => $text,
-					'products' => array_values( array_slice( self::$cards, 0, 6, true ) ),
+					'products' => array_values( array_slice( self::$cards, 0, self::MAX_CARDS, true ) ),
 					'actions'  => self::$actions,
 				);
 			}
@@ -99,7 +101,7 @@ class BookApp_API_AI_Chat {
 		$ids = array();
 		foreach ( array_slice( is_array( $history ) ? $history : array(), -self::MAX_HISTORY ) as $item ) {
 			if ( is_array( $item ) && ! empty( $item['product_ids'] ) ) {
-				$ids = array_merge( $ids, array_slice( array_map( 'absint', (array) $item['product_ids'] ), 0, 6 ) );
+				$ids = array_merge( $ids, array_slice( array_map( 'absint', (array) $item['product_ids'] ), 0, self::MAX_CARDS ) );
 			}
 		}
 		$ids = array_values( array_unique( array_filter( $ids ) ) );
@@ -119,7 +121,7 @@ class BookApp_API_AI_Chat {
 		}
 		asort( $found );
 
-		foreach ( array_slice( array_keys( $found ), 0, 6 ) as $id ) {
+		foreach ( array_slice( array_keys( $found ), 0, self::MAX_CARDS ) as $id ) {
 			$product = self::product( $id );
 			if ( $product ) {
 				self::show( $product );
@@ -159,6 +161,8 @@ class BookApp_API_AI_Chat {
 			. "- لو العميل سأل عن أشهر كتاب أو الأكثر مبيعًا أو الأكثر طلبًا، استخدم popular_books (limit = 1 لو سأل عن كتاب واحد). الشهرة محسوبة من المبيعات والإضافة للمفضلة في المتجر.
 "
 			. "- للفلترة بمؤلف أو دار نشر أو تصنيف أو براند، هات الـ id من list_terms الأول.\n"
+			. "- لما العميل يطلب كتبًا (مثلًا «هات لي 10 كتب») بعد كلام عن موضوع معين، اعتبر الموضوع نفسه مستمرًا ما لم يغيّره. نادِ search_books بـ queries: كلمات ومرادفات وأسماء كتب ومؤلفين مشهورين في الموضوع (حتى 8)، وlimit بالعدد المطلوب (حتى 10).\n"
+			. "- ما تذكرش أي عدد للكتب في ردك قبل ما تشوف نتيجة الأداة. العدد الحقيقي هو returned. لو returned أقل من المطلوب قل بصدق «لقيت كذا كتب في الموضوع ده»، ولو not_found فيه استعلامات فاضية جرّب بحث تاني واحد بمرادفات أو موضوع قريب قبل ما ترد. لا تناقض نفسك بين جملتين.\n"
 			. "- لا تضف للسلة أو المفضلة إلا لما العميل يطلب ذلك صراحة في رسالته.\n"
 			. "- الكروت بتظهر بس لو ناديت أداة في نفس الرد. كل ما العميل يطلب كتب (حتى لو اتعرضت قبل كده) نادِ الأداة من تاني، وما تردش بقايمة كتب من ذاكرة المحادثة.
 "
@@ -185,7 +189,7 @@ class BookApp_API_AI_Chat {
 			// A system note, so the model does not copy it into its replies.
 			if ( 'assistant' === $item['role'] && ! empty( $item['product_ids'] ) ) {
 				$shown = array();
-				foreach ( array_slice( array_map( 'absint', (array) $item['product_ids'] ), 0, 6 ) as $i => $id ) {
+				foreach ( array_slice( array_map( 'absint', (array) $item['product_ids'] ), 0, self::MAX_CARDS ) as $i => $id ) {
 					if ( self::product( $id ) ) {
 						$shown[] = ( $i + 1 ) . ') id=' . $id . ' ' . self::text( get_the_title( $id ) );
 					}
@@ -205,9 +209,18 @@ class BookApp_API_AI_Chat {
 		$id   = array( 'type' => 'integer' );
 		$list = array(
 			'search_books'    => array(
-				'Search or browse in-stock books. Leave query empty to browse with filters.',
+				'Search or browse in-stock books. Leave query empty to browse with filters. Pass queries (several phrases) for broad or multi-book requests; the answer says how many books were really found.',
 				array(
 					'query'        => array( 'type' => 'string' ),
+					'queries'      => array(
+						'type'        => 'array',
+						'items'       => array( 'type' => 'string' ),
+						'description' => 'Up to 8 search phrases (keywords, synonyms, related topics, well-known titles or authors). Results are merged, so use this for broad requests like "10 books about X".',
+					),
+					'limit'        => array(
+						'type'        => 'integer',
+						'description' => 'How many books to return, 1-10. Default 6.',
+					),
 					'author_id'    => $id,
 					'publisher_id' => $id,
 					'category_id'  => $id,
@@ -341,34 +354,106 @@ class BookApp_API_AI_Chat {
 		);
 	}
 
-	private static function run_tool( $name, array $args ) {
-		if ( 'search_books' === $name ) {
-			$result = BookApp_API_Algolia::search(
-				array(
-					'q'         => isset( $args['query'] ) ? sanitize_text_field( $args['query'] ) : '',
-					'author'    => isset( $args['author_id'] ) ? absint( $args['author_id'] ) : 0,
-					'publisher' => isset( $args['publisher_id'] ) ? absint( $args['publisher_id'] ) : 0,
-					'category'  => isset( $args['category_id'] ) ? absint( $args['category_id'] ) : 0,
-					'brand'     => isset( $args['brand_id'] ) ? absint( $args['brand_id'] ) : 0,
-					'sort'      => empty( $args['newest'] ) ? '' : 'newest',
-					'per_page'  => 6,
-				)
-			);
-			if ( is_wp_error( $result ) ) {
-				return array( 'error' => 'search_unavailable' );
+	/**
+	 * One or many search phrases against Algolia, merged round-robin into up to
+	 * `limit` in-stock books. Reports what was really found so the reply cannot
+	 * promise more than the cards show.
+	 */
+	private static function search_books( array $args ) {
+		$limit   = max( 1, min( self::MAX_CARDS, empty( $args['limit'] ) ? 6 : absint( $args['limit'] ) ) );
+		$phrases = array();
+		if ( ! empty( $args['query'] ) && is_string( $args['query'] ) ) {
+			$phrases[] = $args['query'];
+		}
+		foreach ( isset( $args['queries'] ) && is_array( $args['queries'] ) ? $args['queries'] : array() as $phrase ) {
+			if ( is_string( $phrase ) ) {
+				$phrases[] = $phrase;
 			}
-			self::$cards = array(); // Show the latest search only.
-			$books       = array();
+		}
+		$phrases = array_slice( array_values( array_unique( array_filter( array_map( 'sanitize_text_field', $phrases ) ) ) ), 0, self::MAX_QUERIES );
+		if ( ! $phrases ) {
+			$phrases = array( '' ); // Browse with filters only.
+		}
+
+		$filters = array(
+			'author'    => isset( $args['author_id'] ) ? absint( $args['author_id'] ) : 0,
+			'publisher' => isset( $args['publisher_id'] ) ? absint( $args['publisher_id'] ) : 0,
+			'category'  => isset( $args['category_id'] ) ? absint( $args['category_id'] ) : 0,
+			'brand'     => isset( $args['brand_id'] ) ? absint( $args['brand_id'] ) : 0,
+			'sort'      => empty( $args['newest'] ) ? '' : 'newest',
+			// A few extra: hidden or out-of-stock hits are dropped below.
+			'per_page'  => min( 50, $limit + 4 ),
+		);
+
+		$lists = array();
+		$total = 0;
+		$empty = array();
+		foreach ( $phrases as $phrase ) {
+			$result = BookApp_API_Algolia::search( array( 'q' => $phrase ) + $filters );
+			if ( is_wp_error( $result ) ) {
+				if ( ! $lists ) {
+					return array( 'error' => 'search_unavailable' );
+				}
+				continue;
+			}
+			$total  = max( $total, (int) $result['total'] );
+			$usable = array();
 			foreach ( $result['ids'] as $id ) {
-				$product = self::product( $id );
-				if ( $product ) {
-					$books[] = self::show( $product );
+				if ( self::product( $id ) ) {
+					$usable[] = $id;
 				}
 			}
-			return array(
-				'total' => $result['total'],
-				'books' => $books,
-			);
+			if ( ! $usable && '' !== $phrase ) {
+				$empty[] = $phrase;
+			}
+			$lists[] = $usable;
+		}
+
+		// Round-robin so every phrase contributes before one fills the list.
+		$ids = array();
+		for ( $i = 0; count( $ids ) < $limit; $i++ ) {
+			$more = false;
+			foreach ( $lists as $usable ) {
+				if ( isset( $usable[ $i ] ) ) {
+					$more = true;
+					if ( ! in_array( $usable[ $i ], $ids, true ) && count( $ids ) < $limit ) {
+						$ids[] = $usable[ $i ];
+					}
+				}
+			}
+			if ( ! $more ) {
+				break;
+			}
+		}
+
+		_prime_post_caches( $ids, true, true );
+		self::$cards = array(); // Show the latest search only.
+		$books       = array();
+		foreach ( $ids as $id ) {
+			$product = self::product( $id );
+			if ( $product ) {
+				$books[] = self::show( $product );
+			}
+		}
+
+		$out = array(
+			'requested' => $limit,
+			'returned'  => count( $books ),
+			'total'     => count( $phrases ) > 1 ? count( $books ) : $total,
+			'books'     => $books,
+		);
+		if ( $empty ) {
+			$out['not_found'] = $empty;
+		}
+		if ( count( $books ) < $limit ) {
+			$out['note'] = 'Fewer books than requested exist for these phrases. Say the real number, or search once more with related phrases.';
+		}
+		return $out;
+	}
+
+	private static function run_tool( $name, array $args ) {
+		if ( 'search_books' === $name ) {
+			return self::search_books( $args );
 		}
 
 		if ( 'popular_books' === $name ) {
