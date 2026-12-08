@@ -34,6 +34,7 @@ class BookApp_API_AI_Settings {
 			'algolia_app_id' => '',
 			'algolia_key'    => '',
 			'algolia_index'  => 'bookapp_products',
+			'google_books_key' => '',
 		);
 	}
 
@@ -119,7 +120,7 @@ class BookApp_API_AI_Settings {
 		}
 
 		// Secret fields are write only: empty keeps the stored value.
-		foreach ( array( 'openai_key', 'gemini_key', 'algolia_key' ) as $key ) {
+		foreach ( array( 'openai_key', 'gemini_key', 'algolia_key', 'google_books_key' ) as $key ) {
 			$value = isset( $in[ $key ] ) ? trim( sanitize_text_field( $in[ $key ] ) ) : '';
 			if ( '' !== $value ) {
 				$new[ $key ] = $value;
@@ -303,6 +304,12 @@ class BookApp_API_AI_Settings {
 					self::secret_row( 'التوكن (API Key)', 'gemini_key', $s['gemini_key'] );
 					self::text_row( 'الموديل', 'gemini_model', $s['gemini_model'], 'مثال: gemini-2.5-flash أو gemini-2.5-pro. أي موديل متاح في Google AI Studio.' );
 					?>
+				</table>
+
+				<h2>Google Books (تفاصيل الكتب)</h2>
+				<p class="description">بيجيب وصف وعدد صفحات وسنة نشر لما العميل يسأل عن تفاصيل كتاب مالوش وصف عندنا، ويخزنها في المتجر.</p>
+				<table class="form-table">
+					<?php self::secret_row( 'Google Books API Key', 'google_books_key', $s['google_books_key'] ); ?>
 				</table>
 
 				<h2>Algolia (البحث)</h2>

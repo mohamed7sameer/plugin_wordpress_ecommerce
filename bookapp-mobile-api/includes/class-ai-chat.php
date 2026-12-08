@@ -165,6 +165,7 @@ class BookApp_API_AI_Chat {
 			. "- للفلترة بمؤلف أو دار نشر أو تصنيف أو براند، هات الـ id من list_terms الأول.\n"
 			. "- لما العميل يطلب كتبًا (مثلًا «هات لي 10 كتب») بعد كلام عن موضوع معين، اعتبر الموضوع نفسه مستمرًا ما لم يغيّره. نادِ search_books بـ queries: كلمات ومرادفات وأسماء كتب ومؤلفين مشهورين في الموضوع (حتى 8)، وlimit بالعدد المطلوب (حتى 10).\n"
 			. "- ما تذكرش أي عدد للكتب في ردك قبل ما تشوف نتيجة الأداة. العدد الحقيقي هو returned. لو returned أقل من المطلوب قل بصدق «لقيت N كتب في الموضوع ده» (N هو الرقم الفعلي)، ولو not_found فيه استعلامات فاضية جرّب بحث تاني واحد بمرادفات أو موضوع قريب قبل ما ترد. لا تناقض نفسك بين جملتين.\n"
+			. "- لو العميل سأل عن تفاصيل كتاب (عن إيه، كام صفحة، إمتى اتنشر) ووصف get_book ناقص أو فاضي، نادِ book_external_info، وقل للعميل إن المعلومات من مصدر خارجي. لو ما لقيتش، قل إن مفيش معلومات موثوقة، ولا تخترع.\n"
 			. "- لا تضف للسلة أو المفضلة إلا لما العميل يطلب ذلك صراحة في رسالته.\n"
 			. "- الكروت بتظهر بس لو ناديت أداة في نفس الرد. كل ما العميل يطلب كتب (حتى لو اتعرضت قبل كده) نادِ الأداة من تاني، وما تردش بقايمة كتب من ذاكرة المحادثة.
 "
@@ -248,6 +249,7 @@ class BookApp_API_AI_Chat {
 				array( 'type' ),
 			),
 			'get_book'        => array( 'Full details of one book.', array( 'id' => $id ), array( 'id' ) ),
+			'book_external_info' => array( 'Description, page count, publication year and subjects of one book from Google Books. Only when the customer asks for details (what it is about, how many pages, when published) and get_book has no useful description.', array( 'id' => $id ), array( 'id' ) ),
 			'add_to_cart'     => array(
 				'Add a book to the cart. Only when the customer asks.',
 				array(
@@ -492,6 +494,14 @@ class BookApp_API_AI_Chat {
 				'rating'      => (float) $product->get_average_rating(),
 				'description' => mb_substr( self::text( strip_shortcodes( $product->get_short_description() . ' ' . $product->get_description() ) ), 0, 1500 ),
 			);
+		}
+		if ( 'book_external_info' === $name ) {
+			$info = BookApp_API_Book_Info::get( $product );
+			if ( ! $info ) {
+				return array( 'error' => 'no_external_info', 'note' => 'No reliable details found. Say so; do not guess.' );
+			}
+			unset( $info['fetched_at'] );
+			return $info + array( 'note' => 'From Google Books, not the store. Say the details come from an external source. Pages and year belong to the Google edition and may differ from our copy: say so when you mention them. Use only these fields.' );
 		}
 		if ( 'get_buy_link' === $name ) {
 			self::show( $product );
