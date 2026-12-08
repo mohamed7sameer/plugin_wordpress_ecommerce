@@ -109,7 +109,7 @@
 .ba-chat--full .ba-chat__msg { font-size: 16px; max-width: min(86%, 640px); }
 
 /* Several results: a gallery of covers instead of a list */
-.ba-chat--full .ba-chat__group:not(.ba-chat__group--one) { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 16px; }
+.ba-chat--full .ba-chat__group:not(.ba-chat__group--one) { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
 .ba-chat--full .ba-chat__group:not(.ba-chat__group--one) .ba-chat__card { flex-direction: column; flex-wrap: nowrap; gap: 0; margin: 0; padding: 0; overflow: hidden; border-radius: 20px; }
 .ba-chat--full .ba-chat__group:not(.ba-chat__group--one) .ba-chat__card--pick { padding-inline-end: 0; }
 .ba-chat--full .ba-chat__group:not(.ba-chat__group--one) .ba-chat__card img { width: 100%; height: auto; aspect-ratio: 2 / 3; border-radius: 0; box-shadow: none; transition: transform .4s; }
