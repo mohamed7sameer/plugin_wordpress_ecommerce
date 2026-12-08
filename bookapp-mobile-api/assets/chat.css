@@ -8,8 +8,8 @@
 .ba-chat button, .ba-chat input { font-family: inherit; }
 
 /* Floating launcher */
-.ba-chat__toggle { width: 58px; height: 58px; border-radius: 50%; border: 0; background: var(--grad); color: #fff; font-size: 24px; padding: 0; box-shadow: 0 12px 28px -8px rgba(124,58,237,.65); cursor: pointer; transition: transform .2s; }
-.ba-chat__toggle:hover { transform: translateY(-2px) scale(1.06); }
+.ba-chat .ba-chat__toggle { display: grid; place-items: center; width: 58px; height: 58px; min-height: 0; margin: 0; border-radius: 50%; border: 0; background: var(--grad); color: #fff; font-size: 24px; line-height: 1; padding: 0; text-transform: none; box-shadow: 0 12px 28px -8px rgba(124,58,237,.65); cursor: pointer; transition: transform .2s; }
+.ba-chat .ba-chat__toggle:hover { transform: translateY(-2px) scale(1.06); }
 
 /* Panel */
 .ba-chat__panel { position: absolute; left: 0; bottom: 70px; width: min(380px, calc(100vw - 32px)); height: min(560px, calc(100vh - 200px)); display: flex; flex-direction: column; background: #fbfbff; border-radius: 22px; box-shadow: 0 24px 60px -16px rgba(30,27,75,.45), 0 0 0 1px var(--line); overflow: hidden; }
