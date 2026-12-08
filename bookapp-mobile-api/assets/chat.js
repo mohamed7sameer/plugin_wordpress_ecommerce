@@ -8,7 +8,7 @@
 	var TEXT = {
 		ar: {
 			title: 'مساعد الكتب', full: 'ملء الشاشة', store: 'المتجر', reset: 'محادثة جديدة', hello: 'أهلًا! قولّي بتدوّر على إيه.',
-			placeholder: 'اكتب اسم كتاب أو مؤلف…', send: 'إرسال', select: 'اختيار', chosen: 'مختار: ',
+			placeholder: 'اكتب اسم كتاب أو مؤلف…', ideas: ['روايات رومانسية', 'تنمية بشرية', 'كتب للأطفال', 'أحدث الإصدارات'], send: 'إرسال', select: 'اختيار', chosen: 'مختار: ',
 			adding: 'جارٍ الإضافة…', cartSome: 'اتضاف للسلة: ', skipped: 'كتب محتاجة تتفتح من صفحتها: ',
 			cart: 'أضف للسلة', wish: 'أضف للمفضلة', buy: 'اشترِ الآن', view: 'عرض الكتاب',
 			cartDone: 'اتضاف للسلة ✓ ', openCart: 'افتح السلة', cartFail: 'ماقدرتش أضيفه للسلة، جرّب من صفحة الكتاب.',
@@ -17,7 +17,7 @@
 		},
 		en: {
 			title: 'Book assistant', full: 'Full screen', store: 'Store', reset: 'New chat', hello: 'Hi! What are you looking for?',
-			placeholder: 'Book or author name…', send: 'Send', select: 'Select', chosen: 'Selected: ',
+			placeholder: 'Book or author name…', ideas: ['Romance novels', 'Self-development', 'Kids books', 'New releases'], send: 'Send', select: 'Select', chosen: 'Selected: ',
 			adding: 'Adding…', cartSome: 'Added to cart: ', skipped: 'Open these from their book page: ',
 			cart: 'Add to cart', wish: 'Add to wishlist', buy: 'Shop this now', view: 'View book',
 			cartDone: 'Added to cart ✓ ', openCart: 'Open cart', cartFail: 'Could not add it. Try from the book page.',
@@ -63,7 +63,10 @@
 	toggle.setAttribute('aria-label', t.title);
 	var panel = el('div', 'ba-chat__panel');
 	panel.hidden = true;
-	var head = el('div', 'ba-chat__head', t.title);
+	var head = el('div', 'ba-chat__head');
+	var brand = el('span', 'ba-chat__brand');
+	brand.append(el('span', 'ba-chat__avatar', '✦'), el('span', '', t.title));
+	head.appendChild(brand);
 	var reset = el('button', 'ba-chat__reset', t.reset);
 	reset.type = 'button';
 	var nav = link(cfg.full ? cfg.home : cfg.page, cfg.full ? t.store : t.full);
@@ -92,6 +95,14 @@
 		root.append(toggle);
 	}
 	document.body.appendChild(root);
+
+	function typing() {
+		var node = el('div', 'ba-chat__msg ba-chat__msg--assistant is-typing');
+		node.append(el('i'), el('i'), el('i'));
+		log.appendChild(node);
+		log.scrollTop = log.scrollHeight;
+		return node;
+	}
 
 	function bubble(role, text) {
 		var node = el('div', 'ba-chat__msg ba-chat__msg--' + role, text);
@@ -229,7 +240,7 @@
 	function cards(products) {
 		var list = products || [];
 		var many = list.length > 1;
-		var group = el('div', 'ba-chat__group');
+		var group = el('div', 'ba-chat__group' + (many ? '' : ' ba-chat__group--one'));
 		var checks = [];
 		var bar = many ? groupBar(function () {
 			return list.filter(function (p, i) { return checks[i].checked; });
@@ -281,6 +292,19 @@
 	function render() {
 		log.textContent = '';
 		bubble('assistant', t.hello);
+		if (!history.length) {
+			var chips = el('div', 'ba-chat__chips');
+			t.ideas.forEach(function (idea) {
+				var chip = el('button', 'ba-chat__chip', idea);
+				chip.type = 'button';
+				chip.addEventListener('click', function () {
+					input.value = idea;
+					form.requestSubmit();
+				});
+				chips.appendChild(chip);
+			});
+			log.appendChild(chips);
+		}
 		history.forEach(function (m) {
 			bubble(m.role, m.content);
 			cards(m.products);
@@ -391,7 +415,7 @@
 		input.value = '';
 		send.disabled = true;
 		bubble('user', text);
-		var wait = bubble('assistant', '…');
+		var wait = typing();
 
 		fetch(cfg.chat, {
 			method: 'POST',
@@ -408,7 +432,8 @@
 				});
 			})
 			.then(function (data) {
-				wait.textContent = data.reply;
+				wait.classList.remove('is-typing');
+					wait.textContent = data.reply;
 				cards(data.products);
 				history.push({ role: 'user', content: text });
 				history.push({ role: 'assistant', content: data.reply, products: data.products });
@@ -418,7 +443,8 @@
 				}, Promise.resolve());
 			})
 			.catch(function (status) {
-				wait.textContent = status === 429 ? t.slow : t.fail;
+				wait.classList.remove('is-typing');
+					wait.textContent = status === 429 ? t.slow : t.fail;
 			})
 			.finally(function () {
 				send.disabled = false;
