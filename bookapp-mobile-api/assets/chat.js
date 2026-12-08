@@ -118,6 +118,21 @@
 		return node;
 	}
 
+	var ICON = {
+		cart: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 7H6"/></svg>',
+		heart: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 5.6a5.2 5.2 0 0 0-7.4 0L12 7l-1.4-1.4a5.2 5.2 0 0 0-7.4 7.4L12 21.7l8.8-8.7a5.2 5.2 0 0 0 0-7.4z"/></svg>'
+	};
+
+	// Icon-only button: the label stays for screen readers and as a tooltip.
+	function iconButton(svg, label, onClick) {
+		var node = button('', onClick);
+		node.className += ' ba-chat__btn--icon';
+		node.innerHTML = svg;
+		node.title = label;
+		node.setAttribute('aria-label', label);
+		return node;
+	}
+
 	function actions(p) {
 		var row = el('div', 'ba-chat__actions');
 		// The server sends a different buy link only for books that can go straight to the cart.
@@ -211,8 +226,8 @@
 			});
 		}
 
-		var cart = button(t.cart, function () { toCart(false); });
-		var wish = button(t.wish, function () {
+		var cart = iconButton(ICON.cart, t.cart, function () { toCart(false); });
+		var wish = iconButton(ICON.heart, t.wish, function () {
 			if (!cfg.nonce) {
 				say(t.wishLogin);
 				return;
