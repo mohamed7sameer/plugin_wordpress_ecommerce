@@ -417,9 +417,20 @@
 	}
 
 	function grow() {
-		input.style.setProperty('height', 'auto', 'important');
-		input.style.setProperty('height', Math.min(Math.max(input.scrollHeight, 42), 102) + 'px', 'important');
-		form.classList.toggle('ba-chat__form--multi', input.scrollHeight > 46);
+		var min = cfg.full ? 50 : 42;
+		var h = min;
+		var scroll = false;
+		if (input.value) {
+			input.style.setProperty('height', 'auto', 'important');
+			h = Math.max(input.scrollHeight, min);
+			if (h > 102) {
+				h = 102;
+				scroll = true;
+			}
+		}
+		input.style.setProperty('height', h + 'px', 'important');
+		input.style.setProperty('overflow-y', scroll ? 'auto' : 'hidden', 'important');
+		form.classList.toggle('ba-chat__form--multi', h > min);
 	}
 	input.addEventListener('input', grow);
 	grow();
