@@ -92,8 +92,9 @@
 /* Composer */
 .ba-chat__form { display: flex; align-items: center; gap: 8px; margin: 10px 12px 12px; padding: 6px; background: #fff; border-radius: 999px; box-shadow: 0 10px 30px -12px rgba(76,29,149,.4), 0 0 0 1px var(--line); transition: box-shadow .2s; }
 .ba-chat__form:focus-within { box-shadow: 0 10px 30px -12px rgba(76,29,149,.5), 0 0 0 2px var(--acc2); }
-.ba-chat .ba-chat__form input { flex: 1; min-width: 0; height: 42px; margin: 0; padding: 0 14px; color: var(--ink); background: transparent; border: 0; box-shadow: none; outline: 0; font-size: 15px; }
-.ba-chat__form input::placeholder { color: var(--muted); }
+.ba-chat .ba-chat__form textarea { flex: 1; min-width: 0; height: 42px; min-height: 42px; max-height: 110px; margin: 0; padding: 11px 14px; color: var(--ink); background: transparent; border: 0; box-shadow: none; outline: 0; font: inherit; font-size: 15px; line-height: 20px; resize: none; overflow-y: auto; box-sizing: border-box; }
+.ba-chat__form textarea::placeholder { color: var(--muted); }
+.ba-chat__form { align-items: flex-end; }
 .ba-chat .ba-chat__form button { height: 42px; min-height: 0; padding: 0 22px; margin: 0; background: var(--grad); color: #fff; border: 0; border-radius: 999px; font-size: 14px; font-weight: 800; text-transform: none; cursor: pointer; transition: transform .15s, box-shadow .15s; box-shadow: 0 8px 18px -8px rgba(168,85,247,.8); }
 .ba-chat .ba-chat__form button:hover:not(:disabled) { transform: scale(1.04); }
 .ba-chat .ba-chat__form button:disabled { opacity: .5; }
@@ -110,7 +111,7 @@
 .ba-chat--full .ba-chat__head { padding-block: 14px; }
 .ba-chat--full .ba-chat__log { padding-top: 24px; }
 .ba-chat--full .ba-chat__form { width: min(920px, calc(100% - 28px)); margin: 8px auto max(16px, env(safe-area-inset-bottom)); }
-.ba-chat--full .ba-chat__form input { height: 50px; font-size: 16px; }
+.ba-chat--full .ba-chat__form textarea { height: 50px; min-height: 50px; padding: 15px 14px; font-size: 16px; }
 .ba-chat--full .ba-chat__form button { height: 50px; padding: 0 28px; }
 .ba-chat--full .ba-chat__msg { font-size: 16px; max-width: min(86%, 640px); }
 

@@ -81,8 +81,8 @@
 	head.appendChild(tools);
 	var log = el('div', 'ba-chat__log');
 	var form = el('form', 'ba-chat__form');
-	var input = el('input');
-	input.type = 'text';
+	var input = el('textarea');
+	input.rows = 1;
 	input.maxLength = 1000;
 	input.placeholder = t.placeholder;
 	var send = el('button', '', t.send);
@@ -416,6 +416,23 @@
 			});
 	}
 
+	function grow() {
+		input.style.height = 'auto';
+		input.style.height = Math.min(input.scrollHeight, 110) + 'px';
+	}
+	input.addEventListener('input', grow);
+	input.addEventListener('keydown', function (event) {
+		// Enter sends; Shift+Enter inserts a new line.
+		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+			event.preventDefault();
+			if (form.requestSubmit) {
+				form.requestSubmit();
+			} else {
+				send.click();
+			}
+		}
+	});
+
 	form.addEventListener('submit', function (event) {
 		event.preventDefault();
 		var text = input.value.trim();
@@ -430,6 +447,7 @@
 			};
 		});
 		input.value = '';
+		grow();
 		send.disabled = true;
 		bubble('user', text);
 		var wait = typing();
