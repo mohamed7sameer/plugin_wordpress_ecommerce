@@ -133,6 +133,8 @@ class BookApp_API_AI_Chat {
 	private static function plain_reply( $text ) {
 		$text = preg_replace( '/^.*\]\([^)]*\).*$/mu', '', $text );
 		$text = preg_replace( '~https?://\S+~u', '', $text );
+		// Closing offers of help, which the prompt forbids but the model still adds.
+		$text = preg_replace( '/^\s*(?:لو|إذا|اذا)\s+(?:عايز|عاوز|حابب|محتاج|كنت|تحب).*(?:قول|قولي|اسأل|أساعد|اساعد).*$/mu', '', $text );
 		return trim( preg_replace( '/\n{2,}/', "\n", str_replace( '**', '', $text ) ) );
 	}
 
@@ -162,7 +164,7 @@ class BookApp_API_AI_Chat {
 "
 			. "- للفلترة بمؤلف أو دار نشر أو تصنيف أو براند، هات الـ id من list_terms الأول.\n"
 			. "- لما العميل يطلب كتبًا (مثلًا «هات لي 10 كتب») بعد كلام عن موضوع معين، اعتبر الموضوع نفسه مستمرًا ما لم يغيّره. نادِ search_books بـ queries: كلمات ومرادفات وأسماء كتب ومؤلفين مشهورين في الموضوع (حتى 8)، وlimit بالعدد المطلوب (حتى 10).\n"
-			. "- ما تذكرش أي عدد للكتب في ردك قبل ما تشوف نتيجة الأداة. العدد الحقيقي هو returned. لو returned أقل من المطلوب قل بصدق «لقيت كذا كتب في الموضوع ده»، ولو not_found فيه استعلامات فاضية جرّب بحث تاني واحد بمرادفات أو موضوع قريب قبل ما ترد. لا تناقض نفسك بين جملتين.\n"
+			. "- ما تذكرش أي عدد للكتب في ردك قبل ما تشوف نتيجة الأداة. العدد الحقيقي هو returned. لو returned أقل من المطلوب قل بصدق «لقيت N كتب في الموضوع ده» (N هو الرقم الفعلي)، ولو not_found فيه استعلامات فاضية جرّب بحث تاني واحد بمرادفات أو موضوع قريب قبل ما ترد. لا تناقض نفسك بين جملتين.\n"
 			. "- لا تضف للسلة أو المفضلة إلا لما العميل يطلب ذلك صراحة في رسالته.\n"
 			. "- الكروت بتظهر بس لو ناديت أداة في نفس الرد. كل ما العميل يطلب كتب (حتى لو اتعرضت قبل كده) نادِ الأداة من تاني، وما تردش بقايمة كتب من ذاكرة المحادثة.
 "
@@ -354,6 +356,15 @@ class BookApp_API_AI_Chat {
 		);
 	}
 
+	private static function in_top( array $lists, $id, $n ) {
+		foreach ( $lists as $usable ) {
+			if ( in_array( $id, array_slice( $usable, 0, $n ), true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/**
 	 * One or many search phrases against Algolia, merged round-robin into up to
 	 * `limit` in-stock books. Reports what was really found so the reply cannot
@@ -381,6 +392,7 @@ class BookApp_API_AI_Chat {
 			'category'  => isset( $args['category_id'] ) ? absint( $args['category_id'] ) : 0,
 			'brand'     => isset( $args['brand_id'] ) ? absint( $args['brand_id'] ) : 0,
 			'sort'      => empty( $args['newest'] ) ? '' : 'newest',
+			'strict'    => 1,
 			// A few extra: hidden or out-of-stock hits are dropped below.
 			'per_page'  => min( 50, $limit + 4 ),
 		);
@@ -409,22 +421,25 @@ class BookApp_API_AI_Chat {
 			$lists[] = $usable;
 		}
 
-		// Round-robin so every phrase contributes before one fills the list.
-		$ids = array();
-		for ( $i = 0; count( $ids ) < $limit; $i++ ) {
-			$more = false;
-			foreach ( $lists as $usable ) {
-				if ( isset( $usable[ $i ] ) ) {
-					$more = true;
-					if ( ! in_array( $usable[ $i ], $ids, true ) && count( $ids ) < $limit ) {
-						$ids[] = $usable[ $i ];
-					}
-				}
-			}
-			if ( ! $more ) {
-				break;
+		// Rank fusion: books hit by several phrases come first. With several
+		// phrases a book found by only one of them must be in its top 3, so one
+		// vague phrase cannot pad the list with unrelated books.
+		$multi  = count( $lists ) > 1;
+		$scores = array();
+		$hits   = array();
+		foreach ( $lists as $usable ) {
+			foreach ( $usable as $rank => $id ) {
+				$scores[ $id ] = ( isset( $scores[ $id ] ) ? $scores[ $id ] : 0 ) + 1 / ( 10 + $rank );
+				$hits[ $id ]   = ( isset( $hits[ $id ] ) ? $hits[ $id ] : 0 ) + 1;
 			}
 		}
+		foreach ( $scores as $id => $score ) {
+			if ( $multi && $hits[ $id ] < 2 && ! self::in_top( $lists, $id, 3 ) ) {
+				unset( $scores[ $id ] );
+			}
+		}
+		arsort( $scores );
+		$ids = array_slice( array_keys( $scores ), 0, $limit );
 
 		_prime_post_caches( $ids, true, true );
 		self::$cards = array(); // Show the latest search only.

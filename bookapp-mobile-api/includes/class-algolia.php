@@ -383,6 +383,12 @@ class BookApp_API_Algolia {
 		if ( $filters ) {
 			$body['numericFilters'] = $filters;
 		}
+		if ( ! empty( $args['strict'] ) ) {
+			// Every word must match: no padding with books that match only part of the phrase.
+			$body['removeWordsIfNoResults'] = 'none';
+			// Titles, authors, categories and topic tags only: descriptions match almost anything.
+			$body['restrictSearchableAttributes'] = array( 'title', 'authors', 'publishers', 'categories', 'tags' );
+		}
 
 		$newest = isset( $args['sort'] ) && 'newest' === $args['sort'];
 
