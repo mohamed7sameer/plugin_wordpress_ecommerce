@@ -61,6 +61,9 @@ class BookApp_API_AI_Chat {
 				if ( ! self::$cards ) {
 					self::show_mentioned( $history, $text );
 				}
+				if ( self::$cards ) {
+					$text = self::without_list( $text );
+				}
 				return array(
 					'reply'    => $text,
 					'products' => array_values( array_slice( self::$cards, 0, 6, true ) ),
@@ -128,7 +131,14 @@ class BookApp_API_AI_Chat {
 	private static function plain_reply( $text ) {
 		$text = preg_replace( '/^.*\]\([^)]*\).*$/mu', '', $text );
 		$text = preg_replace( '~https?://\S+~u', '', $text );
-		return trim( preg_replace( '/\n{3,}/', "\n\n", str_replace( '**', '', $text ) ) );
+		return trim( preg_replace( '/\n{2,}/', "\n", str_replace( '**', '', $text ) ) );
+	}
+
+	/** The cards already list the books: drop numbered lines the model repeats in the text. */
+	private static function without_list( $text ) {
+		$short = preg_replace( '/^\s*[0-9\x{0660}-\x{0669}]+\s*[.)\-].*$/mu', '', $text );
+		$short = trim( preg_replace( '/\n{2,}/', "\n", (string) $short ) );
+		return '' === $short ? $text : $short;
 	}
 
 	private static function within_rate_limit() {

@@ -27,7 +27,7 @@
 /* Conversation */
 .ba-chat__log { flex: 1; overflow-y: auto; padding: 16px 14px 0; scroll-behavior: smooth; }
 .ba-chat__log::after { content: ""; display: block; height: 14px; }
-.ba-chat__msg { width: fit-content; max-width: 86%; margin-bottom: 12px; padding: 10px 15px; border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; box-shadow: 0 1px 2px rgba(20,18,43,.05), 0 0 0 1px var(--line); animation: ba-pop .28s cubic-bezier(.2,.9,.3,1.2) both; }
+.ba-chat__msg { width: fit-content; max-width: 86%; margin-bottom: 12px; padding: 10px 15px; border-radius: 18px; white-space: pre-line; overflow-wrap: anywhere; background: #fff; box-shadow: 0 1px 2px rgba(20,18,43,.05), 0 0 0 1px var(--line); animation: ba-pop .28s cubic-bezier(.2,.9,.3,1.2) both; }
 .ba-chat__msg--user { margin-inline-start: auto; background: var(--grad); color: #fff; border-end-end-radius: 6px; box-shadow: 0 8px 20px -8px rgba(168,85,247,.7); }
 .ba-chat__msg--assistant { border-end-start-radius: 6px; }
 .ba-chat__msg--system { max-width: 100%; background: #ecfdf5; color: #065f46; box-shadow: 0 0 0 1px #a7f3d0; font-weight: 500; }
