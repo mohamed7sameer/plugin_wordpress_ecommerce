@@ -417,10 +417,12 @@
 	}
 
 	function grow() {
-		input.style.height = 'auto';
-		input.style.height = Math.min(input.scrollHeight, 110) + 'px';
+		input.style.setProperty('height', 'auto', 'important');
+		input.style.setProperty('height', Math.min(Math.max(input.scrollHeight, 42), 102) + 'px', 'important');
+		form.classList.toggle('ba-chat__form--multi', input.scrollHeight > 46);
 	}
 	input.addEventListener('input', grow);
+	grow();
 	input.addEventListener('keydown', function (event) {
 		// Enter sends; Shift+Enter inserts a new line.
 		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
