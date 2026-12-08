@@ -74,7 +74,8 @@
 .ba-chat__status { flex-basis: 100%; order: 3; }
 .ba-chat .ba-chat__bar .ba-chat__actions { width: auto; flex: none; flex-wrap: nowrap; gap: 6px; }
 .ba-chat .ba-chat__bar .ba-chat__actions .ba-chat__btn { flex: none; }
-.ba-chat .ba-chat__btn--icon { width: 38px; padding: 0; }
+.ba-chat .ba-chat__btn--icon { width: 40px; padding: 0; }
+.ba-chat .ba-chat__btn svg { flex: none; width: 19px; height: 19px; min-width: 19px; }
 .ba-chat__status { font-size: 12px; color: #86efac; }
 .ba-chat__status a { color: #fff; font-weight: 800; }
 .ba-chat__actions { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
