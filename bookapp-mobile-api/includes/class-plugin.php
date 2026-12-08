@@ -37,6 +37,7 @@ class BookApp_API_Plugin {
 		BookApp_API_REST::init();
 		BookApp_API_AI_Settings::init();
 		BookApp_API_Algolia::init();
+		BookApp_API_Enricher::init();
 		BookApp_API_AI_REST::init();
 		BookApp_API_Site_Search::init();
 		BookApp_API_Chat_Widget::init();

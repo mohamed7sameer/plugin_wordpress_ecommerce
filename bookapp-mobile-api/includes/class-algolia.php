@@ -16,6 +16,7 @@ class BookApp_API_Algolia {
 	const BATCH  = 'bookapp_algolia_reindex_batch';
 	const SYNC   = 'bookapp_algolia_sync';
 	const SIZE   = 200;
+	const CACHE_VER = 'bookapp_search_cache_ver';
 
 	private static $queue = array();
 
@@ -116,7 +117,7 @@ class BookApp_API_Algolia {
 
 	private static function apply_index_settings() {
 		$settings = array(
-			'searchableAttributes' => array( 'title', 'sku', 'authors', 'publishers', 'brands', 'categories', 'unordered(text)' ),
+			'searchableAttributes' => array( 'title', 'sku', 'authors', 'publishers', 'brands', 'categories', 'tags', 'unordered(text)' ),
 			'customRanking'        => array( 'desc(sales)', 'desc(date)' ),
 			'attributesToRetrieve' => array( 'objectID' ),
 			'attributesToHighlight' => array(),
@@ -180,6 +181,7 @@ class BookApp_API_Algolia {
 			'publishers'    => $publishers,
 			'categories'    => $categories,
 			'brands'        => $brands,
+			'tags'          => array_map( array( __CLASS__, 'normalize' ), array_filter( (array) get_post_meta( $id, BookApp_API_Enricher::META, true ) ) ),
 			// Algolia rejects records over 10KB.
 			'text'          => mb_substr( self::normalize( strip_shortcodes( $text ) ), 0, 1500 ),
 			'author_ids'    => $author_ids,
@@ -260,6 +262,7 @@ class BookApp_API_Algolia {
 
 		if ( ! $ids ) {
 			// Drop records that this run did not touch (removed or no longer eligible).
+			update_option( self::CACHE_VER, time(), false );
 			$result = self::request( 'POST', self::index_name(), '/deleteByQuery', array( 'filters' => 'run < ' . (int) $run ) );
 			self::set_state(
 				is_wp_error( $result )
@@ -323,6 +326,7 @@ class BookApp_API_Algolia {
 		$state = self::state();
 		$run   = ! empty( $state['running'] ) ? (int) $state['running'] : time();
 		$result = self::push( array_map( 'absint', (array) $ids ), $run );
+		update_option( self::CACHE_VER, time(), false ); // Drops the cached search results.
 		if ( is_wp_error( $result ) ) {
 			self::set_state( array( 'error' => $result->get_error_message() ) );
 		}
@@ -381,9 +385,16 @@ class BookApp_API_Algolia {
 		}
 
 		$newest = isset( $args['sort'] ) && 'newest' === $args['sort'];
-		$data   = self::request( 'POST', self::index_name( $newest ), '/query', $body, true );
-		if ( is_wp_error( $data ) ) {
-			return $data;
+
+		// Result IDs only (stock and price are checked live by the callers); dropped whenever the index changes.
+		$cache_key = 'bookapp_alg_' . md5( (int) get_option( self::CACHE_VER, 1 ) . wp_json_encode( array( $newest, $body ) ) );
+		$data      = get_transient( $cache_key );
+		if ( ! is_array( $data ) ) {
+			$data = self::request( 'POST', self::index_name( $newest ), '/query', $body, true );
+			if ( is_wp_error( $data ) ) {
+				return $data;
+			}
+			set_transient( $cache_key, $data, 10 * MINUTE_IN_SECONDS );
 		}
 
 		$ids = array();

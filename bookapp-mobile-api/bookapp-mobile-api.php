@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BookApp Mobile API
  * Description: REST API for the BookApp mobile app (auth, home, wishlist, compare, orders, reviews, EasyKash).
- * Version: 1.10.11
+ * Version: 1.11.0
  * Author: BookApp
  * Text Domain: bookapp-mobile-api
  * Requires Plugins: woocommerce
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'BOOKAPP_API_VERSION', '1.10.11' );
+define( 'BOOKAPP_API_VERSION', '1.11.0' );
 define( 'BOOKAPP_API_FILE', __FILE__ );
 define( 'BOOKAPP_API_DIR', plugin_dir_path( __FILE__ ) );
 define( 'BOOKAPP_API_URL', plugin_dir_url( __FILE__ ) );
@@ -56,6 +56,7 @@ require_once BOOKAPP_API_DIR . 'includes/class-admin.php';
 require_once BOOKAPP_API_DIR . 'includes/class-home-builder-admin.php';
 require_once BOOKAPP_API_DIR . 'includes/class-products-builder-admin.php';
 require_once BOOKAPP_API_DIR . 'includes/class-ai-settings.php';
+require_once BOOKAPP_API_DIR . 'includes/class-enricher.php';
 require_once BOOKAPP_API_DIR . 'includes/class-algolia.php';
 require_once BOOKAPP_API_DIR . 'includes/class-ai-rest.php';
 require_once BOOKAPP_API_DIR . 'includes/class-site-search.php';

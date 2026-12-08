@@ -144,6 +144,14 @@ class BookApp_API_AI_Settings {
 			$result = BookApp_API_Algolia::start_reindex();
 			self::redirect( is_wp_error( $result ) ? $result->get_error_message() : 'بدأت الفهرسة في الخلفية. حدّث الصفحة لمتابعة التقدم.', is_wp_error( $result ) );
 		}
+		if ( 'enrich' === $do || 'enrich_redo' === $do ) {
+			$result = BookApp_API_Enricher::start( 'enrich_redo' === $do );
+			self::redirect( is_wp_error( $result ) ? $result->get_error_message() : 'بدأ توليد التاجات في الخلفية. بعد ما يخلص اعمل «فهرسة كل المنتجات».', is_wp_error( $result ) );
+		}
+		if ( 'enrich_stop' === $do ) {
+			BookApp_API_Enricher::stop();
+			self::redirect( 'اتوقف توليد التاجات.' );
+		}
 		if ( 'test_provider' === $do ) {
 			$p      = self::provider();
 			$result = self::test_provider();
@@ -312,7 +320,21 @@ class BookApp_API_AI_Settings {
 			<?php
 			self::action_button( 'test_provider', 'اختبار موديل الشات (' . self::provider()['label'] . ')' );
 			self::action_button( 'reindex', 'فهرسة كل المنتجات في Algolia' );
+			self::action_button( 'enrich', 'توليد تاجات الموضوع للكتب اللي لسه ما اتولدلهاش' );
+			self::action_button( 'enrich_redo', 'إعادة توليد التاجات لكل الكتب' );
+			self::action_button( 'enrich_stop', 'إيقاف توليد التاجات' );
+			$enrich = BookApp_API_Enricher::state();
+			$counts = BookApp_API_Enricher::counts();
 			?>
+			<p>
+				التاجات: <?php echo (int) $counts['done']; ?> من <?php echo (int) $counts['total']; ?> منتج.
+				<?php if ( ! empty( $enrich['running'] ) ) : ?>
+					شغّال دلوقتي (<?php echo (int) $enrich['done']; ?> في التشغيلة دي، <?php echo (int) $enrich['tokens']; ?> توكن).
+				<?php endif; ?>
+				<?php if ( ! empty( $enrich['error'] ) ) : ?>
+					<br><span style="color:#b32d2e">آخر خطأ: <?php echo esc_html( $enrich['error'] ); ?></span>
+				<?php endif; ?>
+			</p>
 			<p>
 				<?php if ( ! empty( $state['running'] ) ) : ?>
 					الفهرسة شغالة: <?php echo (int) $state['indexed']; ?> منتج لحد دلوقتي.
