@@ -301,6 +301,19 @@ class BookApp_API_AI_Account {
 		}
 	}
 
+	/** E-mail a registration code and remember its hash in the flow state. */
+	private static function reg_send_code( $email ) {
+		$code = (string) wp_rand( 100000, 999999 );
+		self::flow_start( 'reg_code', array( 'email' => $email, 'hash' => wp_hash_password( $code ), 'attempts' => 0 ) );
+		$site = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		wp_mail(
+			$email,
+			$site . ' - كود تأكيد الإيميل',
+			"كود تأكيد إنشاء الحساب: {$code}\nصالح لمدة 10 دقائق. لو ما طلبتش حساب تجاهل الرسالة.\n\nYour sign-up code: {$code} (valid 10 minutes)."
+		);
+		return self::out( 'بعتنا كود على ' . $email . '. اكتبه هنا (لو ما وصلش شوف الـ Spam أو قول «ابعتلي كود جديد»).' );
+	}
+
 	/** Handle a message that belongs to an account conversation. @return array|null null = not for us. */
 	public static function converse( $message ) {
 		$msg      = trim( (string) $message );
@@ -324,6 +337,10 @@ class BookApp_API_AI_Account {
 		if ( $short && ! $logged && preg_match( '/(?:نسيت|مش\s*فاكر|ضاع|ضيّعت|ضيعت|مش\s*معاي?ا?|مش\s*عارف).{0,20}(?:الباسورد|باسورد|كلمة|الرقم\s*السري)|forgot.{0,12}password|reset.{0,12}password/iu', $msg ) ) {
 			self::flow_start( 'forgot_user' );
 			return self::out( 'مفيش مشكلة. اكتب الإيميل أو اسم المستخدم بتاعك وأنا ببعتلك كود على إيميلك تدخل بيه.' );
+		}
+		if ( $short && ! $logged && preg_match( '/(?:(?:سجل|سجّل|تسجيل|اعمل|اعملي|أعمل|انشئ|أنشئ|إنشاء|انشاء|فتح|افتح)(?:ني|لي)?\s*(?:لي\s*)?(?:ال)?حساب|(?:معنديش|معنداش|ماعنديش|ماعندیش|معنديش|ملياش|مليش|ما\s*عنديش|مفيش\s*عندي|ليس\s*لدي)\s*(?:أي\s*|اي\s*)?حساب|(?:create|make|open|register)\b.{0,12}\baccount|\bsign\s*-?up\b|\bregister\b)/iu', $msg ) ) {
+			self::flow_start( 'reg_email' );
+			return self::out( 'تمام، هعملك حساب جديد هنا. اكتب الإيميل بتاعك وهبعتلك كود تأكيد عليه.' );
 		}
 		if ( ! $step && $short ) {
 			if ( ! $logged && preg_match( '/(?<!\p{L})(?:سجل(?:ني)?|سجّل|تسجيل|ادخل(?:ني)?|أدخل(?:ني)?)\s*(?:ال)?دخول|\blog\s*-?in\b|\bsign\s*-?in\b/iu', $msg ) ) {
@@ -413,6 +430,78 @@ class BookApp_API_AI_Account {
 				}
 				self::flow_clear();
 				return self::out( 'أهلًا بيك ' . $done['name'] . '، اتسجّل دخولك ✓', true, array( 'login' => $done ) );
+
+			case 'reg_email':
+				$v = $strip( $msg, $user_lbl );
+				if ( $logged || ! $one_word( $v ) ) {
+					self::flow_clear();
+					return null;
+				}
+				$email = sanitize_email( $v );
+				if ( ! is_email( $email ) ) {
+					return self::out( 'الإيميل ده شكله مش صح. اكتبه تاني (مثال: name@example.com).' );
+				}
+				if ( ! self::within( 'regsend' . self::ip(), 5, HOUR_IN_SECONDS ) ) {
+					self::flow_clear();
+					return self::out( 'طلبت أكواد كتير. استنى ساعة وجرّب تاني.' );
+				}
+				if ( email_exists( $email ) ) {
+					self::flow_start( 'login_user' );
+					return self::out( 'الإيميل ده عليه حساب بالفعل. اكتب كلمة المرور بتاعتك للدخول (أو قول «نسيت الباسورد»).' );
+				}
+				return self::reg_send_code( $email );
+
+			case 'reg_code':
+				if ( $logged ) {
+					self::flow_clear();
+					return null;
+				}
+				if ( preg_match( '/كود جديد|ابعت.{0,10}كود|مجاش|وصلش|new code|resend/iu', $msg ) && count( $words ) <= 5 ) {
+					if ( ! self::within( 'regsend' . self::ip(), 5, HOUR_IN_SECONDS ) ) {
+						return self::out( 'وصلت للحد الأقصى من الأكواد. استنى ساعة وجرّب تاني.' );
+					}
+					return self::reg_send_code( isset( $st['email'] ) ? $st['email'] : '' );
+				}
+				if ( ! self::looks_like_code( $strip( $msg, $pw_lbl ) ) ) {
+					self::flow_clear();
+					return null;
+				}
+				$code = preg_replace( '/\D/', '', self::ascii_digits( $msg ) );
+				$att  = isset( $st['attempts'] ) ? (int) $st['attempts'] + 1 : 1;
+				if ( empty( $st['hash'] ) || ! wp_check_password( $code, $st['hash'] ) ) {
+					if ( $att >= 5 ) {
+						self::flow_clear();
+						return self::out( 'الكود غلط أكتر من مرة. قول «سجلني» وابدأ من الأول.', true );
+					}
+					$st['attempts'] = $att;
+					set_transient( self::flow_key(), $st, self::FLOW_TTL );
+					return self::out( 'الكود غلط أو انتهت صلاحيته. اكتبه تاني، أو قول «ابعتلي كود جديد».', true );
+				}
+				self::flow_start( 'reg_pass', array( 'email' => $st['email'] ) );
+				return self::out( 'الإيميل اتأكد ✓ اكتب كلمة المرور اللي عاوزها (8 حروف على الأقل).', true );
+
+			case 'reg_pass':
+				$pass = $strip( $msg, $pw_lbl );
+				if ( $logged || empty( $st['email'] ) || ! $one_word( $pass ) ) {
+					self::flow_clear();
+					return null;
+				}
+				if ( strlen( $pass ) < 8 ) {
+					return self::out( 'لازم 8 حروف على الأقل. اكتبها تاني.', true );
+				}
+				if ( email_exists( $st['email'] ) ) {
+					self::flow_clear();
+					return self::out( 'الإيميل ده اتسجل قبل كده. قول «سجلني دخول» وادخل بيه.', true );
+				}
+				$uid = wc_create_new_customer( $st['email'], '', $pass );
+				self::flow_clear();
+				if ( is_wp_error( $uid ) ) {
+					return self::out( 'معرفتش أكمل التسجيل دلوقتي. جرّب تاني بعد شوية.', true );
+				}
+				$user  = get_userdata( $uid );
+				$nonce = self::start_session( $user );
+				do_action( 'wp_login', $user->user_login, $user );
+				return self::out( 'اتعمل حسابك واتسجّل دخولك ✓ أهلًا بيك!', true, array( 'login' => array( 'nonce' => $nonce, 'user' => $uid, 'name' => $user->display_name ) ) );
 
 			case 'pw_proof':
 				if ( ! $logged ) {
