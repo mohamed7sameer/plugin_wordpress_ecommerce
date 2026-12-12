@@ -97,6 +97,31 @@ class BookApp_API_AI_Extras {
 
 	/* ---------- reviews ---------- */
 
+	private static function viewed_key( $product_id, $who ) {
+		return 'bookapp_viewed_' . md5( $who . '|' . $product_id );
+	}
+
+	private static function viewers() {
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		return array_filter( array( get_current_user_id() ? 'u' . get_current_user_id() : '', 'ip' . $ip ) );
+	}
+
+	/** The customer was shown this book's details: a review may follow (for 2 hours). */
+	public static function mark_viewed( $product_id ) {
+		foreach ( self::viewers() as $who ) {
+			set_transient( self::viewed_key( $product_id, $who ), 1, 2 * HOUR_IN_SECONDS );
+		}
+	}
+
+	private static function was_viewed( $product_id ) {
+		foreach ( self::viewers() as $who ) {
+			if ( get_transient( self::viewed_key( $product_id, $who ) ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public static function rate_book( array $args ) {
 		$user = wp_get_current_user();
 		if ( ! $user->exists() ) {
@@ -105,6 +130,9 @@ class BookApp_API_AI_Extras {
 		$product = wc_get_product( isset( $args['id'] ) ? absint( $args['id'] ) : 0 );
 		if ( ! $product || 'publish' !== $product->get_status() || ! comments_open( $product->get_id() ) ) {
 			return array( 'error' => 'book_not_available' );
+		}
+		if ( ! self::was_viewed( $product->get_id() ) ) {
+			return array( 'error' => 'read_details_first', 'note' => 'Call get_book for this book, show the customer its details, then ask for the rating again.' );
 		}
 		$rating = isset( $args['rating'] ) ? absint( $args['rating'] ) : 0;
 		if ( $rating < 1 || $rating > 5 ) {
