@@ -121,7 +121,7 @@ class BookApp_API_AI_Account {
 	}
 
 	/** @return true|WP_Error */
-	public static function send_otp( WP_User $user ) {
+	public static function send_otp( WP_User $user, $login = false ) {
 		if ( ! self::within( 'otp' . $user->ID, 3, HOUR_IN_SECONDS ) ) {
 			return BookApp_API_Helpers::error( 'bookapp_too_many', 'Too many codes requested.', 429 );
 		}
@@ -138,8 +138,10 @@ class BookApp_API_AI_Account {
 		$site = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 		wp_mail(
 			$user->user_email,
-			$site . ' - كود تغيير كلمة المرور',
-			"كود التأكيد: {$code}\nصالح لمدة 10 دقائق. لو ما طلبتش تغيير كلمة المرور تجاهل الرسالة.\n\nYour password change code: {$code} (valid 10 minutes)."
+			$site . ( $login ? ' - كود تسجيل الدخول' : ' - كود تغيير كلمة المرور' ),
+			$login
+				? "كود الدخول: {$code}\nصالح لمدة 10 دقائق. لو ما طلبتش الدخول تجاهل الرسالة.\n\nYour login code: {$code} (valid 10 minutes)."
+				: "كود التأكيد: {$code}\nصالح لمدة 10 دقائق. لو ما طلبتش تغيير كلمة المرور تجاهل الرسالة.\n\nYour password change code: {$code} (valid 10 minutes)."
 		);
 		return true;
 	}
@@ -226,6 +228,43 @@ class BookApp_API_AI_Account {
 		);
 	}
 
+	/** Customer by e-mail or login name, or null. */
+	private static function customer_by( $login ) {
+		$login = trim( (string) $login );
+		if ( '' === $login ) {
+			return null;
+		}
+		$user = is_email( $login ) ? get_user_by( 'email', $login ) : get_user_by( 'login', $login );
+		return $user && self::is_customer( $user ) ? $user : null;
+	}
+
+	/** E-mail a login code. Looks the same from outside whether the account exists or not. */
+	private static function send_login_code( $login ) {
+		if ( ! self::within( 'lcsend' . self::ip(), 5, HOUR_IN_SECONDS ) ) {
+			return;
+		}
+		$user = self::customer_by( $login );
+		if ( $user ) {
+			self::send_otp( $user, true );
+		}
+	}
+
+	/** Log in with the e-mailed code. @return array|false */
+	private static function login_with_code( $login, $code ) {
+		if ( ! self::within( 'lccheck' . self::ip(), 10 ) ) {
+			return false;
+		}
+		$user = self::customer_by( $login );
+		$code = preg_replace( '/\D/', '', (string) $code );
+		if ( ! $user || '' === $code || ! self::proof_ok( $user, '', $code ) ) {
+			return false;
+		}
+		delete_user_meta( $user->ID, self::OTP_META );
+		$nonce = self::start_session( $user );
+		do_action( 'wp_login', $user->user_login, $user );
+		return array( 'nonce' => $nonce, 'user' => $user->ID, 'name' => $user->display_name );
+	}
+
 	/** E-mail the customer a reset link. Always looks the same from outside. */
 	private static function send_reset( $login ) {
 		$login = trim( (string) $login );
@@ -270,10 +309,10 @@ class BookApp_API_AI_Account {
 		$short = count( $words ) <= 9;
 		if ( $short && ! $logged && preg_match( '/(?:نسيت|مش\s*فاكر|ضاع|ضيّعت|ضيعت|مش\s*معاي?ا?|مش\s*عارف).{0,20}(?:الباسورد|باسورد|كلمة|الرقم\s*السري)|forgot.{0,12}password|reset.{0,12}password/iu', $msg ) ) {
 			self::flow_start( 'forgot_user' );
-			return self::out( 'مفيش مشكلة. اكتب الإيميل أو اسم المستخدم بتاعك وأنا ببعتلك رابط على إيميلك تختار منه كلمة مرور جديدة.' );
+			return self::out( 'مفيش مشكلة. اكتب الإيميل أو اسم المستخدم بتاعك وأنا ببعتلك كود على إيميلك تدخل بيه.' );
 		}
 		if ( ! $step && $short ) {
-			if ( ! $logged && preg_match( '/(?:سجل(?:ني)?|سجّل|تسجيل|ادخل(?:ني)?|أدخل(?:ني)?)\s*(?:ال)?دخول|\blog\s*-?in\b|\bsign\s*-?in\b/iu', $msg ) ) {
+			if ( ! $logged && preg_match( '/(?<!\p{L})(?:سجل(?:ني)?|سجّل|تسجيل|ادخل(?:ني)?|أدخل(?:ني)?)\s*(?:ال)?دخول|\blog\s*-?in\b|\bsign\s*-?in\b/iu', $msg ) ) {
 				self::flow_start( 'login_user' );
 				return self::out( 'تمام. اكتب اسم المستخدم أو الإيميل بتاعك.' );
 			}
@@ -306,6 +345,7 @@ class BookApp_API_AI_Account {
 					self::flow_clear();
 					return null;
 				}
+				self::flow_clear(); // the guest key; a successful login switches the key to the user's.
 				$done = self::attempt( isset( $st['user'] ) ? $st['user'] : '', $strip( $msg, $pw_lbl ) );
 				if ( is_wp_error( $done ) ) {
 					if ( 'bookapp_too_many' === $done->get_error_code() ) {
@@ -324,9 +364,32 @@ class BookApp_API_AI_Account {
 					self::flow_clear();
 					return null;
 				}
-				self::send_reset( $v );
+				self::send_login_code( $v );
+				self::flow_start( 'login_code', array( 'user' => $v ) );
+				return self::out( 'لو في حساب بالبيانات دي، بعتنا لك كود على إيميلك. اكتب الكود هنا وهسجّل دخولك. (ولو عاوز رابط تغيّر منه كلمة المرور قول «ابعتلي رابط»).' );
+
+			case 'login_code':
+				if ( $logged ) {
+					self::flow_clear();
+					return null;
+				}
+				if ( preg_match( '/رابط|link/iu', $msg ) && count( $words ) <= 4 ) {
+					self::send_reset( isset( $st['user'] ) ? $st['user'] : '' );
+					self::flow_clear();
+					return self::out( 'لو في حساب بالبيانات دي، بعتنا لك رابط على إيميلك تختار منه كلمة مرور جديدة ✓' );
+				}
+				if ( preg_match( '/كود جديد|ابعت.{0,10}كود|مجاش|وصلش|new code|resend/iu', $msg ) && count( $words ) <= 5 ) {
+					self::send_login_code( isset( $st['user'] ) ? $st['user'] : '' );
+					return self::out( 'بعتنا كود جديد لو الحساب موجود. اكتبه هنا.' );
+				}
 				self::flow_clear();
-				return self::out( 'لو في حساب بالبيانات دي، بعتنا لك رابط على إيميلك تختار منه كلمة مرور جديدة ✓ بعدها ارجع سجّل دخول.' );
+				$done = self::login_with_code( isset( $st['user'] ) ? $st['user'] : '', $strip( $msg, $pw_lbl ) );
+				if ( ! $done ) {
+					self::flow_start( 'login_code', array( 'user' => isset( $st['user'] ) ? $st['user'] : '' ) );
+					return self::out( 'الكود غلط أو انتهت صلاحيته. اكتبه تاني، أو قول «ابعتلي كود جديد».', true );
+				}
+				self::flow_clear();
+				return self::out( 'أهلًا بيك ' . $done['name'] . '، اتسجّل دخولك ✓', true, array( 'login' => $done ) );
 
 			case 'pw_proof':
 				if ( ! $logged ) {

@@ -790,7 +790,7 @@ Content-Type: application/json
 ### Website chat history (cookie session + X-WP-Nonce, logged-in customer): GET {{bookapp}}/ai/history | GET {{bookapp}}/ai/history?id=<id> | POST {{bookapp}}/ai/history {"id":"abc","messages":[{"role":"user","content":"..."}]}
 ### Website chat account (cookie session, browser only; need ?ai=true cookie). Login:
 # v1.16.0: login / forgot password / change password also run as a CHAT conversation on POST /ai/chat (no forms):
-#   "سجل دخول" -> username -> password (redact:true, returns login{nonce,user,name});  "نسيت الباسورد" -> e-mail/username -> reset link mailed;
+#   "سجل دخول" -> username -> password (redact:true, returns login{nonce,user,name});  "نسيت الباسورد" -> e-mail/username -> 6-digit code mailed -> typing it logs in (login{...}, redact:true); "ابعتلي رابط" -> reset link instead;
 #   "غيّر كلمة المرور" (logged in) -> current password or "ابعتلي كود" -> new password.  "الغي" cancels.
 # POST {{bookapp}}/ai/account/login   {"login": "...", "password": "..."}  -> {nonce,user,name}
 # POST {{bookapp}}/ai/account/logout  {}  -> {ok:true,nonce}  (ends the browser session; chat shows it after the customer writes 'سجل خروج' and confirms)
