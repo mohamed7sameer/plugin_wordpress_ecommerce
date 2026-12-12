@@ -132,6 +132,23 @@ class BookApp_API_AI_Chat {
 		}
 	}
 
+	/** The model may answer "who wrote it?" from the earlier cards without a tool call. */
+	private static function link_history_terms( $history ) {
+		$ids = array();
+		foreach ( array_slice( is_array( $history ) ? $history : array(), -self::MAX_HISTORY ) as $item ) {
+			if ( is_array( $item ) && ! empty( $item['product_ids'] ) ) {
+				$ids = array_merge( $ids, array_slice( array_map( 'absint', (array) $item['product_ids'] ), 0, self::MAX_CARDS ) );
+			}
+		}
+		$ids = array_slice( array_values( array_unique( array_filter( $ids ) ) ), 0, 20 );
+		_prime_post_caches( $ids, false, true );
+		foreach ( $ids as $id ) {
+			foreach ( array( 'pa_writer', 'pa_publisher' ) as $taxonomy ) {
+				self::names( $id, $taxonomy );
+			}
+		}
+	}
+
 	/**
 	 * Store links for the author / publisher / category names the reply mentions.
 	 * Only terms the list_terms tool returned qualify, so the model cannot invent a link.
@@ -344,8 +361,23 @@ class BookApp_API_AI_Chat {
 		return $product;
 	}
 
+	/** Remember a term's store page so the reply can link its name. */
+	private static function link_term( $term ) {
+		$name = self::text( $term->name );
+		if ( '' === $name || BookApp_API_Visibility::is_term_hidden( $term->term_id ) ) {
+			return;
+		}
+		$url = get_term_link( $term );
+		if ( ! is_wp_error( $url ) ) {
+			self::$links[ $name ] = $url;
+		}
+	}
+
 	private static function names( $product_id, $taxonomy ) {
 		$terms = taxonomy_exists( $taxonomy ) ? get_the_terms( $product_id, $taxonomy ) : array();
+		foreach ( is_array( $terms ) ? $terms : array() as $term ) {
+			self::link_term( $term );
+		}
 		return is_array( $terms ) ? self::text( implode( '، ', wp_list_pluck( $terms, 'name' ) ) ) : '';
 	}
 
