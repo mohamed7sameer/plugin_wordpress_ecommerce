@@ -178,7 +178,7 @@ class BookApp_API_AI_Account {
 		}
 
 		$old = isset( $p['old_password'] ) && is_string( $p['old_password'] ) ? $p['old_password'] : '';
-		$otp = isset( $p['otp'] ) ? preg_replace( '/\D/', '', (string) $p['otp'] ) : '';
+		$otp = isset( $p['otp'] ) ? preg_replace( '/\D/', '', self::ascii_digits( $p['otp'] ) ) : '';
 		$ok  = self::proof_ok( $user, $old, $otp );
 		if ( ! $ok ) {
 			return BookApp_API_Helpers::error( 'bookapp_proof_invalid', 'Old password or code is wrong.', 403 );
@@ -245,9 +245,22 @@ class BookApp_API_AI_Account {
 		}
 		$user = self::customer_by( $login );
 		if ( $user ) {
-			self::send_otp( $user, true );
+			$sent = self::send_otp( $user, true );
+			if ( is_wp_error( $sent ) ) {
+				return false; // 3 codes an hour for this account: say so, do not pretend a code was sent
+			}
 		}
 		return true;
+	}
+
+	/** Arabic-Indic and Persian digits to ASCII. */
+	private static function ascii_digits( $s ) {
+		return strtr( (string) $s, array( '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9' ) );
+	}
+
+	/** True when the text is just a code (digits, maybe spaces or dashes), as opposed to a normal message. */
+	private static function looks_like_code( $s ) {
+		return (bool) preg_match( '/^\d{3,10}$/', preg_replace( '/[\s\-]/', '', self::ascii_digits( $s ) ) );
 	}
 
 	/** Log in with the e-mailed code. @return array|false */
@@ -256,7 +269,7 @@ class BookApp_API_AI_Account {
 			return false;
 		}
 		$user = self::customer_by( $login );
-		$code = preg_replace( '/\D/', '', (string) $code );
+		$code = preg_replace( '/\D/', '', self::ascii_digits( $code ) );
 		if ( ! $user || '' === $code || ! self::proof_ok( $user, '', $code ) ) {
 			return false;
 		}
@@ -342,7 +355,7 @@ class BookApp_API_AI_Account {
 				return self::out( 'تمام، دلوقتي اكتب كلمة المرور.' );
 
 			case 'login_pass':
-				if ( $logged ) {
+				if ( $logged || ! $one_word( $strip( $msg, $pw_lbl ) ) ) {
 					self::flow_clear();
 					return null;
 				}
@@ -384,9 +397,13 @@ class BookApp_API_AI_Account {
 				}
 				if ( preg_match( '/كود جديد|ابعت.{0,10}كود|مجاش|وصلش|new code|resend/iu', $msg ) && count( $words ) <= 5 ) {
 					if ( ! self::send_login_code( isset( $st['user'] ) ? $st['user'] : '' ) ) {
-						return self::out( 'طلبت أكواد كتير. استنى ساعة وجرّب تاني.' );
+						return self::out( 'وصلت للحد الأقصى من الأكواد. استنى ساعة وجرّب تاني، أو اكتب الكود اللي وصلك قبل كده.' );
 					}
-					return self::out( 'بعتنا كود جديد لو الحساب موجود. اكتبه هنا.' );
+					return self::out( 'بعتنا كود جديد لو الحساب موجود. استخدم أحدث كود وصلك، القديم اتلغى.' );
+				}
+				if ( ! self::looks_like_code( $strip( $msg, $pw_lbl ) ) ) {
+					self::flow_clear(); // an ordinary message: the customer moved on, so it is not a code attempt
+					return null;
 				}
 				self::flow_clear();
 				$done = self::login_with_code( isset( $st['user'] ) ? $st['user'] : '', $strip( $msg, $pw_lbl ) );
@@ -411,6 +428,10 @@ class BookApp_API_AI_Account {
 					self::flow_start( 'pw_code' );
 					return self::out( 'بعتنا لك كود على إيميلك. اكتبه هنا.' );
 				}
+				if ( ! $one_word( $strip( $msg, $pw_lbl ) ) ) {
+					self::flow_clear();
+					return null;
+				}
 				if ( ! self::proof_ok( wp_get_current_user(), $strip( $msg, $pw_lbl ), '' ) ) {
 					return self::out( 'كلمة المرور الحالية غلط. جرّب تاني أو قول «ابعتلي كود».', true );
 				}
@@ -422,7 +443,11 @@ class BookApp_API_AI_Account {
 					self::flow_clear();
 					return null;
 				}
-				if ( ! self::proof_ok( wp_get_current_user(), '', preg_replace( '/\D/', '', $msg ) ) ) {
+				if ( ! self::looks_like_code( $strip( $msg, $pw_lbl ) ) ) {
+					self::flow_clear();
+					return null;
+				}
+				if ( ! self::proof_ok( wp_get_current_user(), '', preg_replace( '/\D/', '', self::ascii_digits( $msg ) ) ) ) {
 					return self::out( 'الكود غلط أو انتهت صلاحيته. اكتبه تاني، أو قول «ابعتلي كود» لكود جديد.', true );
 				}
 				self::flow_start( 'pw_new' );
@@ -434,6 +459,10 @@ class BookApp_API_AI_Account {
 					return null;
 				}
 				$new = $strip( $msg, $pw_lbl );
+				if ( ! $one_word( $new ) ) {
+					self::flow_clear();
+					return null;
+				}
 				if ( strlen( $new ) < 8 ) {
 					return self::out( 'لازم 8 حروف على الأقل. اكتبها تاني.', true );
 				}

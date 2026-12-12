@@ -796,6 +796,7 @@ Content-Type: application/json
 # POST {{bookapp}}/ai/account/logout  {}  -> {ok:true,nonce}  (ends the browser session; chat shows it after the customer writes 'سجل خروج' and confirms)
 # POST {{bookapp}}/ai/account/otp     (logged in, X-WP-Nonce)  e-mails a 6-digit code
 # POST {{bookapp}}/ai/account/password {"new_password": "...", "old_password": "..." | "otp": "123456"}
+# Chat login flow (1.16.2): in a code / password step only a code-looking message (digits, Arabic digits ok) counts as a code attempt; any ordinary message ends the flow and is answered normally. The per-hour code limit is now reported instead of "sent".
 ### AI chat suggestions: ask "اقترح لي كتب" (personal, needs Authorization) or "اقترح كتب زي <اسم كتاب>" (any visitor). Uses tool recommend_books; same ai/chat route.
 ### Website (browser): open https://books.ay7aaga.com/?ai=true  -> turns the AI chat + Algolia search on for that browser (cookie, 30 days), even logged out. ?ai=false turns it off.
 ### Website full-screen chat page (after ?ai=true or for testers): https://books.ay7aaga.com/ai-chat/
