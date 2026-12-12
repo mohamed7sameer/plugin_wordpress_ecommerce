@@ -61,7 +61,7 @@ class BookApp_API_Chat_Widget {
 			return;
 		}
 		// Never let a page that carries the widget and a user nonce be shared.
-		if ( is_user_logged_in() ) {
+		if ( is_user_logged_in() || BookApp_API_AI_Settings::has_link_flag() ) {
 			do_action( 'litespeed_control_set_private', 'bookapp chat' );
 		}
 		wp_enqueue_style( 'bookapp-chat', BOOKAPP_API_URL . 'assets/chat.css', array(), filemtime( BOOKAPP_API_DIR . 'assets/chat.css' ) );

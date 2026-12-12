@@ -19,6 +19,39 @@ class BookApp_API_AI_Settings {
 			add_action( 'admin_post_bookapp_ai_save', array( __CLASS__, 'save' ) );
 			add_action( 'admin_post_bookapp_ai_action', array( __CLASS__, 'action' ) );
 		}
+		add_action( 'init', array( __CLASS__, 'link_flag' ), 1 );
+	}
+
+	const LINK_COOKIE = 'bookapp_ai_link';
+
+	/**
+	 * Visiting any page with ?ai=true turns the AI on for that browser (cookie),
+	 * logged in or not, so the chat and search REST calls pass the gate too.
+	 * ?ai=false turns it off again.
+	 */
+	public static function link_flag() {
+		if ( is_admin() || ! isset( $_GET['ai'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			return;
+		}
+		$v = strtolower( sanitize_text_field( wp_unslash( $_GET['ai'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( ! headers_sent() ) {
+			if ( in_array( $v, array( 'true', '1' ), true ) ) {
+				setcookie( self::LINK_COOKIE, '1', time() + MONTH_IN_SECONDS, COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), true );
+				$_COOKIE[ self::LINK_COOKIE ] = '1';
+			} elseif ( in_array( $v, array( 'false', '0' ), true ) ) {
+				setcookie( self::LINK_COOKIE, '', time() - HOUR_IN_SECONDS, COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), true );
+				unset( $_COOKIE[ self::LINK_COOKIE ] );
+			}
+		}
+		// The response sets a cookie, so it must never be a shared cached page.
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+		do_action( 'litespeed_control_set_nocache', 'bookapp ai link' );
+	}
+
+	public static function has_link_flag() {
+		return isset( $_COOKIE[ self::LINK_COOKIE ] ) && '1' === $_COOKIE[ self::LINK_COOKIE ];
 	}
 
 	public static function defaults() {
@@ -81,6 +114,9 @@ class BookApp_API_AI_Settings {
 			return false;
 		}
 		if ( 'everyone' === $s['access'] ) {
+			return true;
+		}
+		if ( null === $user_id && self::has_link_flag() ) {
 			return true;
 		}
 		$user = get_userdata( null === $user_id ? get_current_user_id() : (int) $user_id );
