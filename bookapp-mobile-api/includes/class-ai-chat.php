@@ -32,6 +32,22 @@ class BookApp_API_AI_Chat {
 		if ( '' === $message ) {
 			return BookApp_API_Helpers::error( 'bookapp_empty_message', 'Message is required.', 400 );
 		}
+		// Typing «أيوه» / "yes" right after the logout question confirms it, in case the buttons are not shown.
+		$last = is_array( $history ) && $history ? end( $history ) : array();
+		$text_last = isset( $last['content'] ) ? (string) $last['content'] : '';
+		if ( is_user_logged_in() && ( false !== strpos( $text_last, 'عايز تسجّل خروجك' ) || false !== stripos( $text_last, 'Are you sure you want to log out' ) ) ) {
+			if ( preg_match( '/^(?:ا?يوه|أيوه|ايوا|أيوة|ايوة|اه|آه|تمام|اوكي|أوكي|أكد|اكد|نعم|yes|y|ok|okay|sure)[\s.!،]*$/iu', $message ) ) {
+				wp_logout();
+				wp_set_current_user( 0 );
+				return array(
+					'reply'    => preg_match( '/\p{Arabic}/u', $message ) ? 'تم تسجيل خروجك ✓' : 'You are logged out ✓',
+					'products' => array(),
+					'actions'  => array(),
+					'links'    => array(),
+					'logout'   => array( 'nonce' => wp_create_nonce( 'wp_rest' ) ),
+				);
+			}
+		}
 		// «سجل خروج» / "log out": answered here without the model; the browser asks the customer to confirm.
 		if ( preg_match( '/^(?:\S+\s+){0,2}(?:(?:سجل|سجّل|تسجيل)\s*(?:ال)?خروج(?:ي)?|اخرجني|log\s*-?out|sign\s*-?out)(?:\s+\S+){0,2}$/iu', $message ) ) {
 			$arabic = (bool) preg_match( '/\p{Arabic}/u', $message );

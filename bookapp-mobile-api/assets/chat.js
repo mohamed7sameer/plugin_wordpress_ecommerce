@@ -750,6 +750,11 @@
 						mine.textContent = t.hidden;
 						text = t.hidden;
 					}
+					if (data.logout) {
+						cfg.nonce = data.logout.nonce || cfg.nonce;
+						cfg.user = 0;
+						refreshCart();
+					}
 					if (data.login) {
 						cfg.nonce = data.login.nonce;
 						cfg.user = data.login.user;
