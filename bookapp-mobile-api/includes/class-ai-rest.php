@@ -77,7 +77,8 @@ class BookApp_API_AI_REST {
 		$params = BookApp_API_Helpers::json_params( $request );
 		$result = BookApp_API_AI_Chat::reply(
 			isset( $params['message'] ) && is_string( $params['message'] ) ? $params['message'] : '',
-			isset( $params['history'] ) ? $params['history'] : array()
+			isset( $params['history'] ) ? $params['history'] : array(),
+			(string) ( $request->get_header( 'cart-token' ) ? $request->get_header( 'cart-token' ) : ( isset( $params['cart_token'] ) && is_string( $params['cart_token'] ) ? $params['cart_token'] : '' ) )
 		);
 		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}

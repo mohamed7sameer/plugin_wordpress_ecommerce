@@ -68,6 +68,18 @@ class BookApp_API_AI_Account {
 		return wp_create_nonce( 'wp_rest' );
 	}
 
+	/** { nonce, user, name, token, expires_in }: nonce for the browser cookie session, token (JWT) for the app. */
+	private static function login_payload( WP_User $user, $nonce ) {
+		$jwt = BookApp_API_Auth::issue_token( $user->ID );
+		return array(
+			'nonce'      => $nonce,
+			'user'       => $user->ID,
+			'name'       => $user->display_name,
+			'token'      => isset( $jwt['token'] ) ? $jwt['token'] : '',
+			'expires_in' => YEAR_IN_SECONDS,
+		);
+	}
+
 	private static function params( WP_REST_Request $request ) {
 		return BookApp_API_Helpers::json_params( $request );
 	}
@@ -87,11 +99,7 @@ class BookApp_API_AI_Account {
 		}
 		$nonce = self::start_session( $user );
 		do_action( 'wp_login', $user->user_login, $user );
-		return array(
-			'nonce' => $nonce,
-			'user'  => $user->ID,
-			'name'  => $user->display_name,
-		);
+		return self::login_payload( $user, $nonce );
 	}
 
 	public static function login( WP_REST_Request $request ) {
@@ -276,7 +284,7 @@ class BookApp_API_AI_Account {
 		delete_user_meta( $user->ID, self::OTP_META );
 		$nonce = self::start_session( $user );
 		do_action( 'wp_login', $user->user_login, $user );
-		return array( 'nonce' => $nonce, 'user' => $user->ID, 'name' => $user->display_name );
+		return self::login_payload( $user, $nonce );
 	}
 
 	/** E-mail the customer a reset link. Always looks the same from outside. */
@@ -501,7 +509,7 @@ class BookApp_API_AI_Account {
 				$user  = get_userdata( $uid );
 				$nonce = self::start_session( $user );
 				do_action( 'wp_login', $user->user_login, $user );
-				return self::out( 'اتعمل حسابك واتسجّل دخولك ✓ أهلًا بيك!', true, array( 'login' => array( 'nonce' => $nonce, 'user' => $uid, 'name' => $user->display_name ) ) );
+				return self::out( 'اتعمل حسابك واتسجّل دخولك ✓ أهلًا بيك!', true, array( 'login' => self::login_payload( $user, $nonce ) ) );
 
 			case 'pw_proof':
 				if ( ! $logged ) {
@@ -560,7 +568,7 @@ class BookApp_API_AI_Account {
 				wp_update_user( array( 'ID' => $user->ID, 'user_pass' => $new ) );
 				$nonce = self::start_session( get_userdata( $user->ID ) );
 				self::flow_clear();
-				return self::out( 'اتغيّرت كلمة المرور ✓', true, array( 'login' => array( 'nonce' => $nonce, 'user' => $user->ID, 'name' => $user->display_name ) ) );
+				return self::out( 'اتغيّرت كلمة المرور ✓', true, array( 'login' => self::login_payload( $user, $nonce ) ) );
 		}
 		self::flow_clear();
 		return null;

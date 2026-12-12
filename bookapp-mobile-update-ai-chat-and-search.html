@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BookApp — تحديث الموبايل: شات الذكاء الاصطناعي + البحث (Algolia)</title>
+  <style>
+    :root { --bg:#f4f6f8; --card:#fff; --ink:#122033; --muted:#5b6b7c; --line:#e4e9ef; --get:#0f766e; --post:#1d4ed8; --shadow:0 10px 30px rgba(18,32,51,.06); }
+    * { box-sizing: border-box; }
+    body { margin:0; font:16px/1.7 "Segoe UI",Tahoma,Arial,sans-serif; color:var(--ink); background:var(--bg); }
+    header { background:#2D5A27; color:#fff; padding:28px 20px 22px; }
+    header .wrap, main { max-width:920px; margin:0 auto; }
+    header h1 { margin:0 0 6px; font-size:24px; }
+    header p { margin:0; color:#d7ead4; }
+    .badge { display:inline-block; margin-top:12px; margin-left:8px; background:#1e3f1b; color:#e7f6e4; padding:6px 10px; border-radius:8px; font-family:Consolas,monospace; font-size:13px; direction:ltr; }
+    main { padding:20px; }
+    section { margin:0 0 28px; }
+    h2 { margin:0 0 10px; font-size:20px; }
+    h3 { margin:16px 0 8px; font-size:17px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; margin:12px 0; box-shadow:var(--shadow); overflow:hidden; }
+    .card-head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:12px 14px; border-bottom:1px solid var(--line); background:#fbfcfe; }
+    .method { font:700 12px/1 Consolas,monospace; color:#fff; padding:5px 8px; border-radius:6px; min-width:64px; text-align:center; }
+    .GET { background:var(--get); } .POST { background:var(--post); }
+    .path { font-family:Consolas,monospace; direction:ltr; text-align:left; flex:1; word-break:break-all; font-size:13px; }
+    .card-body { padding:14px; }
+    pre, code { font-family:Consolas,monospace; direction:ltr; text-align:left; }
+    code { background:#eef2f6; padding:1px 5px; border-radius:4px; font-size:13px; }
+    pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:10px; overflow:auto; font-size:13px; margin:8px 0 0; }
+    table { width:100%; border-collapse:collapse; margin:8px 0 12px; }
+    th, td { border-bottom:1px solid var(--line); padding:8px; text-align:right; vertical-align:top; }
+    th { color:var(--muted); font-weight:600; font-size:13px; }
+    .note { background:#fffbeb; border:1px solid #fde68a; padding:12px 14px; border-radius:10px; margin:12px 0; }
+    .ok { background:#ecfdf3; border:1px solid #bbf7d0; padding:12px 14px; border-radius:10px; margin:12px 0; }
+    .warn { background:#fef2f2; border:1px solid #fecaca; padding:12px 14px; border-radius:10px; margin:12px 0; }
+    ul.check { margin:8px 0; padding-right:20px; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>شات الذكاء الاصطناعي + البحث — كل التفاصيل للموبايل</h1>
+    <p>المطلوب من تيم الموبايل: شاشة شات داخل التطبيق، وتعديل آلية البحث لتستخدم endpoint البحث الجديد.</p>
+    <span class="badge">bookapp-mobile-api 1.19.0</span><span class="badge">/wp-json/bookapp/v1</span>
+  </div>
+</header>
+<main>
+
+<section>
+  <h2>1) الفكرة باختصار</h2>
+  <p>الشات مساعد متجر بيفهم عربي/إنجليزي. التطبيق بيبعت رسالة العميل + آخر محادثة، والسيرفر بيرد بنص + كروت كتب + «أوامر» (actions) على التطبيق ينفذها (زي إضافة للسلة). البحث بقى على Algolia، والشات نفسه بيستخدمه.</p>
+  <div class="warn"><strong>مهم — الميزة تجريبية (tester gate):</strong> كل من <code>/ai/chat</code> و<code>/search</code> بيرجعوا <strong>404 <code>rest_no_route</code></strong> لأي حد مش في قايمة المختبرين (إيميلات في AI Setting) أو مش بعت JWT بتاعهم. لازم التطبيق يسأل <code>GET /ai/status</code> الأول ويخفي الشات والبحث الجديد لو القيمة <code>false</code>. لما نفتحها للجميع (<code>access = everyone</code>) مفيش تغيير في الكود.</div>
+</section>
+
+<section>
+  <h2>2) Endpoints</h2>
+
+  <div class="card">
+    <div class="card-head"><span class="method GET">GET</span><span class="path">/wp-json/bookapp/v1/ai/status</span></div>
+    <div class="card-body">
+      <p>من غير حماية (دايمًا 200). بيقول الميزتين شغالين للمستخدم ده ولا لأ. ابعت <code>Authorization: Bearer &lt;jwt&gt;</code> لو العميل مسجّل.</p>
+<pre>{ "search": true, "chat": true }</pre>
+      <p>اعرض أيقونة الشات لما <code>chat=true</code>، واستخدم البحث الجديد لما <code>search=true</code>؛ غير كده ابقى على البحث الحالي.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><span class="method POST">POST</span><span class="path">/wp-json/bookapp/v1/ai/chat</span></div>
+    <div class="card-body">
+      <p>Headers: <code>Content-Type: application/json</code> + <code>Authorization: Bearer &lt;jwt&gt;</code> (لو مسجّل) + <code>Accept-Language: ar|en</code> (أو <code>?lang=</code>).</p>
+<pre>{
+  "message": "عاوز روايات لنجيب محفوظ",
+  "history": [
+    { "role": "user", "content": "..." },
+    { "role": "assistant", "content": "...", "product_ids": [101, 102] }
+  ]
+}</pre>
+      <table>
+        <tr><th>الحقل</th><th>التفاصيل</th></tr>
+        <tr><td><code>message</code></td><td>نص، مطلوب، أقصى 1000 حرف (الزيادة تتقص). فاضي → 400 <code>bookapp_empty_message</code>.</td></tr>
+        <tr><td><code>history</code></td><td>مصفوفة، السيرفر بياخد آخر <strong>10</strong> عناصر فقط. <code>role</code> = <code>user</code> أو <code>assistant</code> بس. السيرفر <strong>مش بيحتفظ بالمحادثة</strong>: التطبيق هو اللي يخزنها ويبعتها كل مرة.</td></tr>
+        <tr><td><code>history[].product_ids</code></td><td>على رسائل <code>assistant</code>: أرقام الكروت اللي ظهرت مع الرد (ترتيبها). ضروري عشان «ضيف التاني للسلة» / «الكتاب الثالث» يشتغلوا.</td></tr>
+      </table>
+      <h3>الرد 200</h3>
+<pre>{
+  "reply": "لقيت لك كذا رواية لنجيب محفوظ.",
+  "products": [
+    { "id": 101, "name": "اللص والكلاب", "price": "120 ج.م.", "image": "https://.../x.jpg",
+      "permalink": "https://books.ay7aaga.com/product/...", "buy_url": "https://books.ay7aaga.com/?bookapp_buy=101" }
+  ],
+  "actions": [ { "type": "add_to_cart", "product_id": 101, "quantity": 1 } ],
+  "links":   [ { "text": "نجيب محفوظ", "url": "https://..." } ]
+}</pre>
+      <table>
+        <tr><th>الحقل</th><th>الاستخدام في التطبيق</th></tr>
+        <tr><td><code>reply</code></td><td>نص عادي (من غير Markdown ولا روابط). اعرضه فقاعة المساعد. ممكن يبقى فاضي مع <code>redact</code>.</td></tr>
+        <tr><td><code>products</code></td><td>حتى 10 كروت تحت الرد، <strong>بنفس ترتيب</strong> الرد. <code>price</code> نص جاهز للعرض (مش رقم). <code>image</code> ممكن يبقى فاضي. الضغط على الكارت يفتح صفحة الكتاب في التطبيق (من <code>id</code>)، و<code>buy_url</code> للويب فقط.</td></tr>
+        <tr><td><code>actions</code></td><td>أوامر على التطبيق ينفذها بنفسه — تفاصيلها تحت.</td></tr>
+        <tr><td><code>links</code></td><td>أسماء مؤلفين/دور نشر مذكورة في <code>reply</code>: خلّي النص قابل للضغط وافتح صفحة المؤلف/الدار في التطبيق (أو فلتر البحث <code>author</code>/<code>publisher</code>).</td></tr>
+        <tr><td><code>redact: true</code></td><td>الرسالة اللي العميل بعتها فيها باسورد/كود: <strong>امسحها من الشاشة ومن الـ history المخزّن</strong> ولا تبعتها تاني.</td></tr>
+        <tr><td><code>login</code>, <code>logout</code></td><td><code>login{nonce,user,name,token,expires_in}</code>: خزّن <code>token</code> (JWT). <code>logout</code> و<code>logout_confirm</code> للويب — راجع القسم 4.</td></tr>
+      </table>
+
+      <h3>الـ actions</h3>
+      <table>
+        <tr><th>type</th><th>التطبيق يعمل إيه</th></tr>
+        <tr><td><code>add_to_cart</code> {product_id, quantity}</td><td>التطبيق <strong>هو اللي يضيف</strong> للسلة بنفس مسار السلة الحالي (Store API + cart-token) ويعرض تأكيد. السيرفر ما بيضيفش بنفسه.</td></tr>
+        <tr><td><code>wishlist_added</code> {product_id}</td><td>السيرفر أضاف فعلًا للمفضلة: حدّث حالة القلب/قايمة المفضلة محليًا بس.</td></tr>
+        <tr><td><code>logout_confirm</code></td><td>ويب فقط (زر تأكيد خروج). في التطبيق: اعرض تأكيد ثم نفّذ تسجيل الخروج العادي بتاع التطبيق.</td></tr>
+      </table>
+      <p>اتجاهل أي <code>type</code> مش معروف (قد نضيف أنواع جديدة).</p>
+
+      <h3>اللي الشات بيعمله (أدوات السيرفر)</h3>
+      <ul class="check">
+        <li>بحث وتصفح بالعنوان/المؤلف/الدار/التصنيف/البراند، وطلب كتاب بالاسم (لو مش موجود الرد يقول «مش متوفر» من غير كروت).</li>
+        <li>الأكثر شهرة (مبيعات + مفضلة)، واقتراحات (شخصية تحتاج تسجيل دخول، أو «زي كتاب كذا» لأي زائر).</li>
+        <li>تفاصيل كتاب (ومن Google Books لو الوصف ناقص — الرد يذكر إنه مصدر خارجي).</li>
+        <li><code>get_cart</code> / <code>get_wishlist</code> (المفضلة تحتاج تسجيل دخول)، إضافة للسلة/المفضلة، رابط شراء.</li>
+        <li>تقييم كتاب، شكوى للفريق، عرض/تعديل البروفايل (الاسم/الموبايل/العنوان)، أسئلة المتجر (الاسترجاع/الخصوصية/الشروط).</li>
+        <li>أي طلب يحتاج دخول والعميل مش مسجّل → الرد يطلب منه تسجيل الدخول. خارج المتجر → اعتذار. تتبع الطلبات <strong>غير متاح</strong> في الشات.</li>
+      </ul>
+
+      <h3>الأخطاء</h3>
+      <table>
+        <tr><th>HTTP / code</th><th>المعنى / التصرف</th></tr>
+        <tr><td>404 <code>rest_no_route</code></td><td>العميل خارج التجربة: اخفِ الشات.</td></tr>
+        <tr><td>400 <code>bookapp_empty_message</code></td><td>رسالة فاضية — امنع الإرسال.</td></tr>
+        <tr><td>429 <code>bookapp_chat_rate_limit</code></td><td>30 رسالة / 10 دقايق لكل مستخدم أو IP. اعرض «استنى شوية».</td></tr>
+        <tr><td>503 <code>bookapp_chat_unavailable</code></td><td>الشات مش متظبط/مقفول. اخفِ أو اعرض رسالة لطيفة.</td></tr>
+        <tr><td>502 <code>bookapp_chat_failed</code></td><td>فشل مؤقت عند مزود الذكاء — زر «حاول تاني» يبعت نفس الرسالة.</td></tr>
+      </table>
+      <div class="note">الطلب ممكن ياخد <strong>5–20 ثانية</strong> (السيرفر بيكلم النموذج وبيبحث). اعمل مؤشر «بيكتب…» ومهلة (timeout) ≥ 45 ثانية، وامنع إرسال رسالة تانية قبل ما الرد يوصل. الرد مش stream.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><span class="method GET">GET</span><span class="path">/wp-json/bookapp/v1/search</span></div>
+    <div class="card-body">
+      <p>بحث Algolia (بيصحح الأخطاء الإملائية ويرتب بالصلة). نفس بوابة المختبرين. <strong>ده اللي هتعدّل عليه آلية البحث في التطبيق.</strong></p>
+      <table>
+        <tr><th>Query</th><th>التفاصيل</th></tr>
+        <tr><td><code>q</code></td><td>نص البحث (عنوان/مؤلف/دار/براند/تصنيف/SKU). ممكن يبقى فاضي لو في فلتر.</td></tr>
+        <tr><td><code>author</code>, <code>publisher</code>, <code>category</code>, <code>brand</code></td><td>أرقام term ID (ممكن تتجمع مع <code>q</code>).</td></tr>
+        <tr><td><code>sort</code></td><td><code>newest</code> للأحدث؛ غير كده بالصلة.</td></tr>
+        <tr><td><code>page</code>, <code>per_page</code></td><td>الافتراضي 1 و20.</td></tr>
+        <tr><td><code>lang</code></td><td><code>ar</code>/<code>en</code> (أو Accept-Language).</td></tr>
+      </table>
+<pre>{
+  "items": [ /* نفس شكل المنتج في كتالوج bookapp/v1 (مع in_wishlist / in_compare) */ ],
+  "total": 134, "page": 1, "per_page": 20, "total_pages": 7
+}</pre>
+      <ul class="check">
+        <li>النتائج المتاحة بس (منشور + مش out of stock)؛ لذلك عدد <code>items</code> في صفحة ممكن يبقى أقل من <code>per_page</code> أحيانًا، ولا تعتمد عليه لإيقاف الـ pagination — اعتمد على <code>total_pages</code>.</li>
+        <li>أخطاء: 404 (خارج التجربة)، 503 <code>bookapp_search_unavailable</code>، 502 <code>bookapp_search_failed</code>. عند 502/503 ارجع للبحث القديم.</li>
+        <li>اعمل debounce ~300ms على الكتابة، وأرسل <code>Authorization</code> لو مسجّل (عشان حالة المفضلة صح).</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>3) تصميم شاشة الشات المقترح</h2>
+  <ul class="check">
+    <li>فقاعات: العميل / المساعد. تحت فقاعة المساعد: <code>products</code> كقايمة كروت أفقية (صورة، اسم، سعر، زر إضافة للسلة عبر مسار التطبيق).</li>
+    <li>خزّن <code>history</code> محليًا (آخر 10 كفاية) مع <code>product_ids</code> لكل رد، وامسحه عند تسجيل الخروج أو «محادثة جديدة».</li>
+    <li>نفّذ <code>actions</code> بالترتيب بعد عرض الرد، واعرض نتيجة كل واحد (نجح/فشل) كرسالة نظام صغيرة.</li>
+    <li>اقتراحات سريعة للبداية: «اقترح لي كتب»، «إيه أشهر كتاب؟»، «إيه في السلة؟».</li>
+    <li>RTL كامل، والنص <code>reply</code> يتعرض كما هو (مفيش Markdown).</li>
+    <li>لا تسجّل محتوى المحادثة في analytics/crash logs.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>4) الدخول والسلة داخل الشات (تم الحل في 1.19.0)</h2>
+  <div class="ok">
+    <strong>السلة:</strong> ابعت هيدر <code>Cart-Token</code> (نفس اللي بتستخدمه مع Store API) في <code>POST /ai/chat</code>، فأداة «إيه في السلة؟» تقرا سلة التطبيق الحقيقية. من غيره بتقرا سلة الكوكي أو السلة المحفوظة للمسجّل.<br>
+    <strong>الدخول/إنشاء الحساب/تغيير الباسورد جوه الشات:</strong> أي رد فيه <code>login</code> بقى فيه <code>token</code> (JWT سنة) و<code>expires_in</code> بجانب <code>nonce</code>. خزّن الـ <code>token</code> واستخدمه كـ <code>Authorization: Bearer</code>، وتجاهل <code>nonce</code> (للمتصفح فقط). امسح رسالة العميل لما <code>redact: true</code>. لو فضّلتوا شاشات الدخول الأصلية فهي لسه شغالة زي ما هي.
+  </div>
+  <div class="note"><strong>الميزة تجريبية:</strong> اطلبوا من الإدارة إضافة إيميلات الاختبار في AI Setting ثم جرّبوا بـ JWT بتاعهم.</div>
+</section>
+
+<section>
+  <h2>5) اختبار سريع (curl)</h2>
+<pre>curl -s https://books.ay7aaga.com/wp-json/bookapp/v1/ai/status -H "Authorization: Bearer $TOKEN"
+
+curl -s -X POST https://books.ay7aaga.com/wp-json/bookapp/v1/ai/chat \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"message":"عاوز روايات لنجيب محفوظ","history":[]}'
+
+curl -s "https://books.ay7aaga.com/wp-json/bookapp/v1/search?q=نجيب&amp;page=1&amp;per_page=20" -H "Authorization: Bearer $TOKEN"</pre>
+  <p>أمثلة جاهزة أكتر في <code>bookapp-api.http</code> (قسم «AI / Search») وكتالوج الـ API في <code>bookapp-api-docs.html</code>.</p>
+</section>
+
+<section>
+  <h2>6) Checklist للتسليم</h2>
+  <ul class="check">
+    <li>إخفاء الشات/البحث الجديد حسب <code>/ai/status</code>.</li>
+    <li>شاشة شات: إرسال، history (10) مع <code>product_ids</code>، كروت، links، actions، redact، حالات الخطأ والـ timeout.</li>
+    <li>البحث: <code>q</code> + الفلاتر + <code>sort=newest</code> + pagination بـ <code>total_pages</code> + fallback للبحث القديم عند 502/503.</li>
+    <li>عربي/إنجليزي (<code>Accept-Language</code>)، RTL.</li>
+    <li>اختبار مع حساب مختبِر ومع حساب عادي (الشات يختفي).</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>

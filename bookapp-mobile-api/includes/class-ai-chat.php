@@ -21,13 +21,15 @@ class BookApp_API_AI_Chat {
 	private static $cards   = array();
 	private static $actions = array();
 	private static $links   = array();
+	private static $cart_token = '';
 
 	public static function is_ready() {
 		return '' !== BookApp_API_AI_Settings::provider()['key'] && BookApp_API_Algolia::is_ready();
 	}
 
 	/** @return array|WP_Error { reply, products, actions } */
-	public static function reply( $message, $history ) {
+	public static function reply( $message, $history, $cart_token = '' ) {
+		self::$cart_token = is_string( $cart_token ) ? preg_replace( '/[^A-Za-z0-9._\-]/', '', $cart_token ) : '';
 		$message = mb_substr( trim( sanitize_textarea_field( (string) $message ) ), 0, self::MAX_CHARS );
 		if ( '' === $message ) {
 			return BookApp_API_Helpers::error( 'bookapp_empty_message', 'Message is required.', 400 );
@@ -872,10 +874,19 @@ class BookApp_API_AI_Chat {
 	/** The WooCommerce cart of this browser session (cookie), or the saved cart of a logged-in customer. */
 	private static function cart_contents() {
 		$lines = array();
-		if ( function_exists( 'wc_load_cart' ) ) {
+		// The app sends its Store API Cart-Token: read that cart through the Store API itself.
+		if ( '' !== self::$cart_token ) {
+			$inner = new WP_REST_Request( 'GET', '/wc/store/v1/cart' );
+			$inner->set_header( 'Cart-Token', self::$cart_token );
+			$response = rest_do_request( $inner );
+			$data     = $response->is_error() ? array() : $response->get_data();
+			foreach ( isset( $data['items'] ) && is_array( $data['items'] ) ? $data['items'] : array() as $item ) {
+				$lines[] = array( (int) ( isset( $item['id'] ) ? $item['id'] : 0 ), (int) ( isset( $item['quantity'] ) ? $item['quantity'] : 1 ) );
+			}
+		} elseif ( function_exists( 'wc_load_cart' ) ) {
 			wc_load_cart();
 		}
-		if ( function_exists( 'WC' ) && WC()->cart ) {
+		if ( '' === self::$cart_token && function_exists( 'WC' ) && WC()->cart ) {
 			foreach ( WC()->cart->get_cart() as $item ) {
 				$lines[] = array( (int) $item['product_id'], (int) $item['quantity'] );
 			}
