@@ -787,8 +787,15 @@
 			});
 	});
 
+	// Keep the panel open across page loads (links opened from the chat load a new page in the same tab).
+	function remember(open) {
+		try {
+			sessionStorage.setItem('bookapp_chat_open', open ? '1' : '0');
+		} catch (e) {}
+	}
 	toggle.addEventListener('click', function () {
 		panel.hidden = !panel.hidden;
+		remember(!panel.hidden);
 		if (!panel.hidden) {
 			log.scrollTop = log.scrollHeight;
 			input.focus();
@@ -801,6 +808,7 @@
 			return;
 		}
 		panel.hidden = true;
+		remember(false);
 		toggle.focus();
 	}
 	closeBtn.addEventListener('click', closePanel);
@@ -817,6 +825,14 @@
 		render();
 	});
 	render();
+	if (!cfg.full) {
+		try {
+			if (sessionStorage.getItem('bookapp_chat_open') === '1') {
+				panel.hidden = false;
+				log.scrollTop = log.scrollHeight;
+			}
+		} catch (e) {}
+	}
 	if (cfg.full) {
 		log.scrollTop = log.scrollHeight;
 		input.focus();

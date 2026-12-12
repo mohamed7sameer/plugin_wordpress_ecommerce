@@ -796,6 +796,7 @@ Content-Type: application/json
 # POST {{bookapp}}/ai/account/logout  {}  -> {ok:true,nonce}  (ends the browser session; chat shows it after the customer writes 'سجل خروج' and confirms)
 # POST {{bookapp}}/ai/account/otp     (logged in, X-WP-Nonce)  e-mails a 6-digit code
 # POST {{bookapp}}/ai/account/password {"new_password": "...", "old_password": "..." | "otp": "123456"}
+# Website chat widget (1.18.1): the open/closed state is kept in sessionStorage (bookapp_chat_open), so a link clicked in the chat loads the new page with the chat open again. Front-end only, no API change.
 # Chat tools get_cart / get_wishlist (1.18.0): "إيه اللي في السلة؟" / "إيه في المفضلة؟" on POST /ai/chat -> book cards (+quantity, estimated_total for the cart). Cart = WooCommerce cookie session of the browser, else the logged-in customer's saved cart; wishlist needs login (login_required otherwise). No new route.
 # Chat registration (1.17.0): "سجلني حساب جديد" / "معنديش حساب" / "sign up" (guest) -> e-mail -> 6-digit code mailed to it -> typing it -> password (8+, redact:true) -> account created + logged in (login{nonce,user,name}). Existing e-mail is sent to login instead. 5 codes/hour/IP, 5 wrong codes ends the flow. "ابعتلي كود جديد" resends, "الغي" cancels.
 # Chat login flow (1.16.2): in a code / password step only a code-looking message (digits, Arabic digits ok) counts as a code attempt; any ordinary message ends the flow and is answered normally. The per-hour code limit is now reported instead of "sent".
