@@ -787,6 +787,10 @@ Content-Type: application/json
   "history": []
 }
 
+### Website chat account (cookie session, browser only; need ?ai=true cookie). Login:
+# POST {{bookapp}}/ai/account/login   {"login": "...", "password": "..."}  -> {nonce,user,name}
+# POST {{bookapp}}/ai/account/otp     (logged in, X-WP-Nonce)  e-mails a 6-digit code
+# POST {{bookapp}}/ai/account/password {"new_password": "...", "old_password": "..." | "otp": "123456"}
 ### AI chat suggestions: ask "اقترح لي كتب" (personal, needs Authorization) or "اقترح كتب زي <اسم كتاب>" (any visitor). Uses tool recommend_books; same ai/chat route.
 ### Website (browser): open https://books.ay7aaga.com/?ai=true  -> turns the AI chat + Algolia search on for that browser (cookie, 30 days), even logged out. ?ai=false turns it off.
 ### Website full-screen chat page (after ?ai=true or for testers): https://books.ay7aaga.com/ai-chat/

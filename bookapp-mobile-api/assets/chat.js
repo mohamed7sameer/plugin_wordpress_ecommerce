@@ -13,7 +13,11 @@
 			cart: 'أضف للسلة', wish: 'أضف للمفضلة', buy: 'اشترِ الآن', view: 'عرض الكتاب',
 			cartDone: 'اتضاف للسلة ✓ ', openCart: 'افتح السلة', cartFail: 'ماقدرتش أضيفه للسلة، جرّب من صفحة الكتاب.',
 			wishDone: 'اتضاف للمفضلة ✓ ', wishFail: 'ماقدرتش أضيفه للمفضلة.', wishLogin: 'سجّل دخول الأول علشان تضيف للمفضلة.',
-			slow: 'رسائل كتير، استنى شوية وجرّب تاني.', fail: 'حصلت مشكلة، جرّب تاني (أو حدّث الصفحة).'
+			slow: 'رسائل كتير، استنى شوية وجرّب تاني.', fail: 'حصلت مشكلة، جرّب تاني (أو حدّث الصفحة).',
+				email: 'الإيميل أو اسم المستخدم', pass: 'كلمة المرور', login: 'تسجيل الدخول', welcome: 'أهلًا بيك ',
+				badLogin: 'الإيميل أو كلمة المرور غلط.', tooMany: 'محاولات كتير، استنى شوية وجرّب تاني.', oldPass: 'كلمة المرور الحالية', newPass: 'كلمة المرور الجديدة (8 أحرف على الأقل)',
+				useCode: 'أو ابعتلي كود على الإيميل', code: 'الكود اللي وصلك', codeSent: 'بعتنا الكود على إيميلك.', change: 'غيّر كلمة المرور', changed: 'كلمة المرور اتغيّرت ✓',
+				short: 'كلمة المرور لازم 8 أحرف على الأقل.', badProof: 'كلمة المرور الحالية أو الكود غلط.', useOld: 'أو استخدم كلمة المرور الحالية'
 		},
 		en: {
 			title: 'Book assistant', full: 'Full screen', store: 'Store', reset: 'New chat', hello: 'Hi! What are you looking for?',
@@ -22,7 +26,11 @@
 			cart: 'Add to cart', wish: 'Add to wishlist', buy: 'Shop this now', view: 'View book',
 			cartDone: 'Added to cart ✓ ', openCart: 'Open cart', cartFail: 'Could not add it. Try from the book page.',
 			wishDone: 'Added to wishlist ✓ ', wishFail: 'Could not add it to the wishlist.', wishLogin: 'Log in first to use the wishlist.',
-			slow: 'Too many messages. Wait a little.', fail: 'Something went wrong. Try again or refresh the page.'
+			slow: 'Too many messages. Wait a little.', fail: 'Something went wrong. Try again or refresh the page.',
+				email: 'E-mail or username', pass: 'Password', login: 'Log in', welcome: 'Welcome ',
+				badLogin: 'Wrong e-mail or password.', tooMany: 'Too many attempts. Wait a little.', oldPass: 'Current password', newPass: 'New password (8+ characters)',
+				useCode: 'Or e-mail me a code', code: 'Code from your e-mail', codeSent: 'We sent the code to your e-mail.', change: 'Change password', changed: 'Password changed ✓',
+				short: 'Password must be at least 8 characters.', badProof: 'Current password or code is wrong.', useOld: 'Or use your current password'
 		}
 	};
 	var lang = /^en/i.test(document.documentElement.lang) ? 'en' : 'ar';
@@ -456,6 +464,115 @@
 			});
 	}
 
+	// Login and password forms live in the browser: the AI model never sees what is typed.
+	function accountPost(route, body) {
+		return fetch(cfg.chat.replace(/ai\/chat/, 'ai/account/' + route), {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: headers(),
+			body: JSON.stringify(body)
+		}).then(function (res) {
+			return res.json().then(function (data) {
+				if (!res.ok) {
+					throw (data && data.code) || 'fail';
+				}
+				return data;
+			}, function () { throw 'fail'; });
+		});
+	}
+
+	function field(type, placeholder, autocomplete) {
+		var node = el('input', 'ba-chat__field');
+		node.type = type;
+		node.placeholder = placeholder;
+		node.autocomplete = autocomplete;
+		node.required = true;
+		if (type === 'password') {
+			node.maxLength = 200;
+		}
+		return node;
+	}
+
+	function authForm(kind) {
+		var box = el('form', 'ba-chat__msg ba-chat__msg--system ba-chat__auth');
+		var note = el('div', 'ba-chat__note');
+		var submit = el('button', 'ba-chat__btn', kind === 'login' ? t.login : t.change);
+		submit.type = 'submit';
+		var withCode = false;
+		var inputs = [];
+		var mode;
+
+		if (kind === 'login') {
+			inputs = [field('text', t.email, 'username'), field('password', t.pass, 'current-password')];
+			box.append(inputs[0], inputs[1]);
+		} else {
+			var old = field('password', t.oldPass, 'current-password');
+			var code = field('text', t.code, 'one-time-code');
+			code.inputMode = 'numeric';
+			code.maxLength = 6;
+			code.hidden = true;
+			code.required = false;
+			var fresh = field('password', t.newPass, 'new-password');
+			mode = button(t.useCode, function () {
+				withCode = !withCode;
+				old.hidden = withCode;
+				old.required = !withCode;
+				code.hidden = !withCode;
+				code.required = withCode;
+				mode.textContent = withCode ? t.useOld : t.useCode;
+				if (withCode) {
+					note.textContent = t.codeSent;
+					accountPost('otp', {}).catch(function (c) { note.textContent = c === 'bookapp_too_many' ? t.tooMany : t.fail; });
+				} else {
+					note.textContent = '';
+				}
+			});
+			mode.className += ' ba-chat__btn--link';
+			box.append(old, code, mode, fresh);
+		}
+		box.append(note, submit);
+		log.appendChild(box);
+		log.scrollTop = log.scrollHeight;
+		(inputs[0] || box.querySelector('input')).focus();
+
+		box.addEventListener('submit', function (event) {
+			event.preventDefault();
+			submit.disabled = true;
+			note.textContent = '';
+			var job;
+			if (kind === 'login') {
+				job = accountPost('login', { login: inputs[0].value.trim(), password: inputs[1].value });
+			} else {
+				var body = { new_password: box.querySelector('input[autocomplete=new-password]').value };
+				if (withCode) {
+					body.otp = box.querySelector('input[autocomplete=one-time-code]').value;
+				} else {
+					body.old_password = box.querySelector('input[autocomplete=current-password]').value;
+				}
+				job = accountPost('password', body);
+			}
+			job.then(function (data) {
+				cfg.nonce = data.nonce || cfg.nonce;
+				if (data.user) {
+					cfg.user = data.user;
+				}
+				box.remove();
+				bubble('system', kind === 'login' ? t.welcome + (data.name || '') + ' ✓' : t.changed);
+				if (kind === 'login') {
+					refreshCart();
+				}
+			}).catch(function (code) {
+				submit.disabled = false;
+				note.textContent = {
+					bookapp_login_invalid: t.badLogin,
+					bookapp_too_many: t.tooMany,
+					bookapp_password_short: t.short,
+					bookapp_proof_invalid: t.badProof
+				}[code] || t.fail;
+			});
+		});
+	}
+
 	function grow() {
 		var min = cfg.full ? 50 : 42;
 		var h = min;
@@ -527,7 +644,10 @@
 				history.push({ role: 'assistant', content: data.reply, products: data.products, links: data.links });
 				save();
 				return (data.actions || []).reduce(function (chain, action) {
-					return action.type === 'add_to_cart' ? chain.then(function () { return addToCart(action); }) : chain;
+					if (action.type === 'login_form' || action.type === 'password_form') {
+							return chain.then(function () { authForm(action.type === 'login_form' ? 'login' : 'password'); });
+						}
+						return action.type === 'add_to_cart' ? chain.then(function () { return addToCart(action); }) : chain;
 				}, Promise.resolve());
 			})
 			.catch(function (status) {
