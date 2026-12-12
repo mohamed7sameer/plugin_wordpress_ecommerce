@@ -16,6 +16,23 @@ class BookApp_API_Chat_Widget {
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
 		// Matched by path, so no rewrite rules need flushing.
 		add_action( 'init', array( __CLASS__, 'maybe_render_page' ), 99 );
+		add_action( 'template_redirect', array( __CLASS__, 'maybe_buy_now' ), 1 );
+	}
+
+	/** "Buy now" from a chat card: add the book and land straight on checkout, never the cart. */
+	public static function maybe_buy_now() {
+		if ( empty( $_GET['bookapp_buy'] ) || ! function_exists( 'WC' ) || ! WC()->cart ) { // phpcs:ignore WordPress.Security.NonceVerification
+			return;
+		}
+		$product = wc_get_product( absint( $_GET['bookapp_buy'] ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( $product && $product->is_type( 'simple' ) && $product->is_purchasable() ) {
+			WC()->cart->add_to_cart( $product->get_id() );
+			wc_clear_notices();
+			wp_safe_redirect( wc_get_checkout_url() );
+		} else {
+			wp_safe_redirect( $product ? $product->get_permalink() : home_url( '/' ) );
+		}
+		exit;
 	}
 
 	private static function allowed() {

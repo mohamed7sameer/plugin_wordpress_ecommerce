@@ -383,7 +383,7 @@ class BookApp_API_AI_Chat {
 
 	private static function buy_url( WC_Product $product ) {
 		return $product->is_type( 'simple' ) && $product->is_purchasable()
-			? add_query_arg( 'add-to-cart', $product->get_id(), wc_get_checkout_url() )
+			? add_query_arg( 'bookapp_buy', $product->get_id(), home_url( '/' ) )
 			: $product->get_permalink();
 	}
 
