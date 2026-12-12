@@ -790,6 +790,7 @@ Content-Type: application/json
 ### Website chat history (cookie session + X-WP-Nonce, logged-in customer): GET {{bookapp}}/ai/history | GET {{bookapp}}/ai/history?id=<id> | POST {{bookapp}}/ai/history {"id":"abc","messages":[{"role":"user","content":"..."}]}
 ### Website chat account (cookie session, browser only; need ?ai=true cookie). Login:
 # POST {{bookapp}}/ai/account/login   {"login": "...", "password": "..."}  -> {nonce,user,name}
+# POST {{bookapp}}/ai/account/logout  {}  -> {ok:true}  (ends the browser session)
 # POST {{bookapp}}/ai/account/otp     (logged in, X-WP-Nonce)  e-mails a 6-digit code
 # POST {{bookapp}}/ai/account/password {"new_password": "...", "old_password": "..." | "otp": "123456"}
 ### AI chat suggestions: ask "اقترح لي كتب" (personal, needs Authorization) or "اقترح كتب زي <اسم كتاب>" (any visitor). Uses tool recommend_books; same ai/chat route.

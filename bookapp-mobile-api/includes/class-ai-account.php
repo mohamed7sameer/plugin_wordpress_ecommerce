@@ -21,7 +21,7 @@ class BookApp_API_AI_Account {
 	}
 
 	public static function routes() {
-		foreach ( array( 'login', 'otp', 'password' ) as $route ) {
+		foreach ( array( 'login', 'logout', 'otp', 'password' ) as $route ) {
 			register_rest_route(
 				BOOKAPP_API_NS,
 				'/ai/account/' . $route,
@@ -95,6 +95,13 @@ class BookApp_API_AI_Account {
 				'name'  => $user->display_name,
 			)
 		);
+	}
+
+	/** End the browser session (cookies) and drop the cart link to the customer. */
+	public static function logout() {
+		wp_logout();
+		wp_set_current_user( 0 );
+		return rest_ensure_response( array( 'ok' => true ) );
 	}
 
 	/** E-mail a 6-digit code to the logged-in customer. */
