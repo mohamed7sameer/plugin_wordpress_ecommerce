@@ -32,6 +32,23 @@ class BookApp_API_AI_Chat {
 		if ( '' === $message ) {
 			return BookApp_API_Helpers::error( 'bookapp_empty_message', 'Message is required.', 400 );
 		}
+		// «سجل خروج» / "log out": answered here without the model; the browser asks the customer to confirm.
+		if ( preg_match( '/^(?:\S+\s+){0,2}(?:(?:سجل|سجّل|تسجيل)\s*(?:ال)?خروج(?:ي)?|اخرجني|log\s*-?out|sign\s*-?out)(?:\s+\S+){0,2}$/iu', $message ) ) {
+			$arabic = (bool) preg_match( '/\p{Arabic}/u', $message );
+			if ( is_user_logged_in() ) {
+				$text    = $arabic ? 'متأكد إنك عايز تسجّل خروجك؟' : 'Are you sure you want to log out?';
+				$actions = array( array( 'type' => 'logout_confirm' ) );
+			} else {
+				$text    = $arabic ? 'إنت مش مسجّل دخول أصلًا.' : 'You are not logged in.';
+				$actions = array();
+			}
+			return array(
+				'reply'    => $text,
+				'products' => array(),
+				'actions'  => $actions,
+				'links'    => array(),
+			);
+		}
 		// Credentials typed into the chat are handled here and never reach the model or the saved history.
 		$pw_label   = '(?:password|passwd|pwd|pass|باسورد|الباسورد|بسورد|كلمة\s*(?:ال)?(?:مرور|سر))(?:\s+(?:جديد|الجديد|القديم|الحالي|الجديدة|الحالية|new|old))?';
 		$user_label = '(?:اسم\s*المستخدم|المستخدم|يوزر\s*نيم|يوزرنيم|يوزر|username|user\s*name|user|الايميل|الإيميل|ايميل|إيميل|e-?mail)';
@@ -227,7 +244,7 @@ class BookApp_API_AI_Chat {
 	private static function system_prompt() {
 		$me = wp_get_current_user();
 		return 'أنت مساعد متجر الكتب «' . get_bloginfo( 'name' ) . "». رد بنفس لغة العميل (العربية المصرية لو كتب بها) وباختصار.\n"
-			. '- حالة العميل الحالية: ' . ( $me->exists() ? 'مسجّل دخول باسم ' . $me->display_name . '.' : 'غير مسجّل دخول.' ) . " لو سأل هل هو مسجّل دخول جاوبه صراحة («أنت مسجّل دخول باسم …» أو «أنت مش مسجّل دخول»)، وللدخول نادِ request_login.\n"
+			. '- حالة العميل الحالية: ' . ( $me->exists() ? 'مسجّل دخول باسم ' . $me->display_name . '.' : 'غير مسجّل دخول.' ) . " لو طلب تسجيل الخروج قل له يكتب «سجل خروج» (السيرفر بيتولاها). لو سأل هل هو مسجّل دخول جاوبه صراحة («أنت مسجّل دخول باسم …» أو «أنت مش مسجّل دخول»)، وللدخول نادِ request_login.\n"
 			. "- أي معلومة عن كتاب أو سعر أو توفر لازم تيجي من الأدوات. لا تخترع كتبًا أو أسعارًا.\n"
 			. "- لو العميل سأل عن أشهر كتاب أو الأكثر مبيعًا أو الأكثر طلبًا، استخدم popular_books (limit = 1 لو سأل عن كتاب واحد). الشهرة محسوبة من المبيعات والإضافة للمفضلة في المتجر.
 "

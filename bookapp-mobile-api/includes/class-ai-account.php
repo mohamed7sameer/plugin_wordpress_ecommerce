@@ -21,7 +21,7 @@ class BookApp_API_AI_Account {
 	}
 
 	public static function routes() {
-		foreach ( array( 'login', 'otp', 'password' ) as $route ) {
+		foreach ( array( 'login', 'logout', 'otp', 'password' ) as $route ) {
 			register_rest_route(
 				BOOKAPP_API_NS,
 				'/ai/account/' . $route,
@@ -101,6 +101,13 @@ class BookApp_API_AI_Account {
 			isset( $p['password'] ) && is_string( $p['password'] ) ? $p['password'] : ''
 		);
 		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+	}
+
+	/** End the browser session (cookies). Returns a fresh guest nonce. */
+	public static function logout() {
+		wp_logout();
+		wp_set_current_user( 0 );
+		return rest_ensure_response( array( 'ok' => true, 'nonce' => wp_create_nonce( 'wp_rest' ) ) );
 	}
 
 	/** E-mail a 6-digit code to the logged-in customer. */

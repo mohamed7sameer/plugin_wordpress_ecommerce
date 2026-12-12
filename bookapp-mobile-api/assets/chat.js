@@ -17,7 +17,7 @@
 				email: 'الإيميل أو اسم المستخدم', pass: 'كلمة المرور', login: 'تسجيل الدخول', welcome: 'أهلًا بيك ',
 				badLogin: 'الإيميل أو كلمة المرور غلط.', tooMany: 'محاولات كتير، استنى شوية وجرّب تاني.', oldPass: 'كلمة المرور الحالية', newPass: 'كلمة المرور الجديدة (8 أحرف على الأقل)',
 				useCode: 'أو ابعتلي كود على الإيميل', code: 'الكود اللي وصلك', codeSent: 'بعتنا الكود على إيميلك.', change: 'غيّر كلمة المرور', changed: 'كلمة المرور اتغيّرت ✓',
-				hidden: '••••••',
+				hidden: '••••••', yes: 'أيوه، سجّل خروجي', no: 'لأ', loggedOut: 'تم تسجيل خروجك ✓',
 				chats: 'محادثاتي', close: 'إغلاق الشات', noChats: 'مفيش محادثات محفوظة لسه.', chatsLogin: 'سجّل دخولك علشان تشوف محادثاتك القديمة.', untitled: 'محادثة',
 				short: 'كلمة المرور لازم 8 أحرف على الأقل.', badProof: 'كلمة المرور الحالية أو الكود غلط.', useOld: 'أو استخدم كلمة المرور الحالية'
 		},
@@ -32,7 +32,7 @@
 				email: 'E-mail or username', pass: 'Password', login: 'Log in', welcome: 'Welcome ',
 				badLogin: 'Wrong e-mail or password.', tooMany: 'Too many attempts. Wait a little.', oldPass: 'Current password', newPass: 'New password (8+ characters)',
 				useCode: 'Or e-mail me a code', code: 'Code from your e-mail', codeSent: 'We sent the code to your e-mail.', change: 'Change password', changed: 'Password changed ✓',
-				hidden: '••••••',
+				hidden: '••••••', yes: 'Yes, log me out', no: 'No', loggedOut: 'You are logged out ✓',
 				chats: 'My chats', close: 'Close chat', noChats: 'No saved chats yet.', chatsLogin: 'Log in to see your earlier chats.', untitled: 'Chat',
 				short: 'Password must be at least 8 characters.', badProof: 'Current password or code is wrong.', useOld: 'Or use your current password'
 		}
@@ -627,6 +627,7 @@
 				bubble('system', kind === 'login' ? t.welcome + (data.name || '') + ' ✓' : t.changed);
 				if (kind === 'login') {
 					refreshCart();
+					resumePending();
 				}
 			}).catch(function (code) {
 				submit.disabled = false;
@@ -638,6 +639,39 @@
 				}[code] || t.fail;
 			});
 		});
+	}
+
+	// The last message that needed a login: answered again once the customer is in.
+	var pending = '';
+	function resumePending() {
+		if (!pending) {
+			return;
+		}
+		var text = pending;
+		pending = '';
+		input.value = text;
+		form.requestSubmit ? form.requestSubmit() : send.click();
+	}
+
+	function logoutConfirm() {
+		var box = el('div', 'ba-chat__msg ba-chat__msg--system ba-chat__auth');
+		var yes = button(t.yes, function () {
+			yes.disabled = true;
+			accountPost('logout', {}).then(function (data) {
+				cfg.nonce = data.nonce || cfg.nonce;
+				cfg.user = 0;
+				box.remove();
+				bubble('system', t.loggedOut);
+				refreshCart();
+			}).catch(function () {
+				yes.disabled = false;
+				bubble('system', t.fail);
+			});
+		});
+		var no = button(t.no, function () { box.remove(); });
+		box.append(yes, no);
+		log.appendChild(box);
+		log.scrollTop = log.scrollHeight;
 	}
 
 	function grow() {
@@ -686,7 +720,8 @@
 		input.value = '';
 		grow();
 		send.disabled = true;
-		var mine = bubble('user', text);
+		var lastAsked = text;
+			var mine = bubble('user', text);
 		var wait = typing();
 
 		fetch(cfg.chat, {
@@ -719,12 +754,19 @@
 						cfg.nonce = data.login.nonce;
 						cfg.user = data.login.user;
 						refreshCart();
+						setTimeout(resumePending, 50);
 					}
 					history.push({ role: 'user', content: text });
 				history.push({ role: 'assistant', content: data.reply, products: data.products, links: data.links });
 				save();
 				return (data.actions || []).reduce(function (chain, action) {
-					if (action.type === 'login_form' || action.type === 'password_form') {
+					if (action.type === 'logout_confirm') {
+					return chain.then(logoutConfirm);
+				}
+				if (action.type === 'login_form' && !data.redact) {
+					pending = lastAsked;
+				}
+				if (action.type === 'login_form' || action.type === 'password_form') {
 							return chain.then(function () { authForm(action.type === 'login_form' ? 'login' : 'password'); });
 						}
 						return action.type === 'add_to_cart' ? chain.then(function () { return addToCart(action); }) : chain;
