@@ -279,6 +279,7 @@ class BookApp_API_AI_Chat {
 			. "- لو العميل سأل عن تفاصيل كتاب (عن إيه، كام صفحة، إمتى اتنشر) ووصف get_book ناقص أو فاضي، نادِ book_external_info، وقل للعميل إن المعلومات من مصدر خارجي. لو ما لقيتش، قل إن مفيش معلومات موثوقة، ولا تخترع.\n"
 			. "- لما العميل يطلب كتابًا محددًا باسمه (مثلًا «عاوز كتاب فن الحرب»)، نادِ search_books بـ title = اسم الكتاب فقط (من غير المؤلف) وquery للبحث. لو exact_match = false قل بوضوح «الكتاب ده مش متوفر حاليًا» ولا تعرض أي كتاب آخر على إنه هو ولا تعرض الشراء. تقدر تقترح كتبًا لنفس المؤلف كبدائل وتقول إنها بدائل. ممنوع تذكر عنوانًا أو سعرًا مش في نتيجة الأداة.\n"
 			. "- لا تضف للسلة أو المفضلة إلا لما العميل يطلب ذلك صراحة في رسالته.\n"
+			. "- لو العميل سأل إيه في السلة أو المفضلة نادِ get_cart / get_wishlist (المفضلة تحتاج تسجيل دخول) واعرض النتيجة؛ ما تقولش إنها غير متاحة.\n"
 			. "- الكروت بتظهر بس لو ناديت أداة في نفس الرد. كل ما العميل يطلب كتب (حتى لو اتعرضت قبل كده) نادِ الأداة من تاني، وما تردش بقايمة كتب من ذاكرة المحادثة.
 "
 			. "- كروت الكتب (صورة وسعر ولينك) بتظهر للعميل تحت ردك مرقمة بنفس ترتيب نتائج الأداة، فلا تعدد الكتب ولا أسعارها ولا ناشريها في ردك؛ اكتب جملة أو جملتين بس.\n"
@@ -418,6 +419,8 @@ class BookApp_API_AI_Chat {
 				),
 				array( 'id' ),
 			),
+			'get_cart'        => array( 'What is in the customer\'s cart right now (books, quantities, total). Use when they ask what is in the cart.', array(), array() ),
+			'get_wishlist'    => array( 'The books in the logged-in customer\'s wishlist. Returns error login_required when logged out.', array(), array() ),
 			'add_to_wishlist' => array( 'Add a book to the wishlist. Only when the customer asks.', array( 'id' => $id ), array( 'id' ) ),
 			'get_buy_link'    => array( 'Direct purchase link for a book.', array( 'id' => $id ), array( 'id' ) ),
 		);
@@ -779,6 +782,22 @@ class BookApp_API_AI_Chat {
 		if ( 'submit_complaint' === $name ) {
 			return BookApp_API_AI_Complaints::submit( $args );
 		}
+		if ( 'get_cart' === $name ) {
+			return self::cart_contents();
+		}
+		if ( 'get_wishlist' === $name ) {
+			if ( ! is_user_logged_in() ) {
+				return array( 'error' => 'login_required' );
+			}
+			$books = array();
+			foreach ( array_slice( BookApp_API_Lists::wishlist_ids(), 0, 30 ) as $pid ) {
+				$product = self::product( (int) $pid );
+				if ( $product ) {
+					$books[] = self::show( $product );
+				}
+			}
+			return $books ? array( 'count' => count( $books ), 'books' => $books ) : array( 'count' => 0, 'note' => 'The wishlist is empty.' );
+		}
 		if ( 'get_profile' === $name ) {
 			return BookApp_API_AI_Account::profile();
 		}
@@ -848,6 +867,40 @@ class BookApp_API_AI_Chat {
 			return array( 'status' => 'added' );
 		}
 		return array( 'error' => 'unknown_tool' );
+	}
+
+	/** The WooCommerce cart of this browser session (cookie), or the saved cart of a logged-in customer. */
+	private static function cart_contents() {
+		$lines = array();
+		if ( function_exists( 'wc_load_cart' ) ) {
+			wc_load_cart();
+		}
+		if ( function_exists( 'WC' ) && WC()->cart ) {
+			foreach ( WC()->cart->get_cart() as $item ) {
+				$lines[] = array( (int) $item['product_id'], (int) $item['quantity'] );
+			}
+		}
+		if ( ! $lines && is_user_logged_in() ) {
+			$saved = get_user_meta( get_current_user_id(), '_woocommerce_persistent_cart_' . get_current_blog_id(), true );
+			if ( is_array( $saved ) && ! empty( $saved['cart'] ) ) {
+				foreach ( $saved['cart'] as $item ) {
+					$lines[] = array( (int) $item['product_id'], (int) $item['quantity'] );
+				}
+			}
+		}
+		$books = array();
+		$total = 0.0;
+		foreach ( array_slice( $lines, 0, 30 ) as $line ) {
+			$product = self::product( $line[0] );
+			if ( $product ) {
+				$books[] = self::show( $product ) + array( 'quantity' => $line[1] );
+				$total  += (float) $product->get_price() * $line[1];
+			}
+		}
+		if ( ! $books ) {
+			return array( 'count' => 0, 'note' => 'The cart is empty (or this chat cannot see the cart of the current page: then say so and point to the cart icon).' );
+		}
+		return array( 'count' => count( $books ), 'books' => $books, 'estimated_total' => wc_format_decimal( $total, 2 ), 'note' => 'Total is the sum of current prices, before shipping and coupons.' );
 	}
 
 	/**
