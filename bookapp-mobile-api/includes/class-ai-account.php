@@ -116,6 +116,12 @@ class BookApp_API_AI_Account {
 		if ( ! $user->exists() ) {
 			return BookApp_API_Helpers::error( 'bookapp_login_required', 'Log in first.', 401 );
 		}
+		$sent = self::send_otp( $user );
+		return is_wp_error( $sent ) ? $sent : rest_ensure_response( array( 'sent' => true ) );
+	}
+
+	/** @return true|WP_Error */
+	public static function send_otp( WP_User $user ) {
 		if ( ! self::within( 'otp' . $user->ID, 3, HOUR_IN_SECONDS ) ) {
 			return BookApp_API_Helpers::error( 'bookapp_too_many', 'Too many codes requested.', 429 );
 		}
@@ -135,7 +141,23 @@ class BookApp_API_AI_Account {
 			$site . ' - كود تغيير كلمة المرور',
 			"كود التأكيد: {$code}\nصالح لمدة 10 دقائق. لو ما طلبتش تغيير كلمة المرور تجاهل الرسالة.\n\nYour password change code: {$code} (valid 10 minutes)."
 		);
-		return rest_ensure_response( array( 'sent' => true ) );
+		return true;
+	}
+
+	/** Old password or e-mailed code check (the code counts an attempt each time). */
+	public static function proof_ok( WP_User $user, $old, $otp ) {
+		if ( '' !== $old ) {
+			return wp_check_password( $old, $user->user_pass, $user->ID );
+		}
+		if ( '' !== $otp ) {
+			$saved = get_user_meta( $user->ID, self::OTP_META, true );
+			if ( is_array( $saved ) && $saved['expires'] > time() && $saved['attempts'] < 5 ) {
+				$saved['attempts']++;
+				update_user_meta( $user->ID, self::OTP_META, $saved );
+				return wp_check_password( $otp, $saved['hash'] );
+			}
+		}
+		return false;
 	}
 
 	/** Change the password with the old password or an e-mailed code. */
@@ -155,17 +177,7 @@ class BookApp_API_AI_Account {
 
 		$old = isset( $p['old_password'] ) && is_string( $p['old_password'] ) ? $p['old_password'] : '';
 		$otp = isset( $p['otp'] ) ? preg_replace( '/\D/', '', (string) $p['otp'] ) : '';
-		$ok  = false;
-		if ( '' !== $old ) {
-			$ok = wp_check_password( $old, $user->user_pass, $user->ID );
-		} elseif ( '' !== $otp ) {
-			$saved = get_user_meta( $user->ID, self::OTP_META, true );
-			if ( is_array( $saved ) && $saved['expires'] > time() && $saved['attempts'] < 5 ) {
-				$saved['attempts']++;
-				update_user_meta( $user->ID, self::OTP_META, $saved );
-				$ok = wp_check_password( $otp, $saved['hash'] );
-			}
-		}
+		$ok  = self::proof_ok( $user, $old, $otp );
 		if ( ! $ok ) {
 			return BookApp_API_Helpers::error( 'bookapp_proof_invalid', 'Old password or code is wrong.', 403 );
 		}
@@ -179,6 +191,192 @@ class BookApp_API_AI_Account {
 		);
 		$nonce = self::start_session( get_userdata( $user->ID ) );
 		return rest_ensure_response( array( 'nonce' => $nonce ) );
+	}
+
+	// ---------------------------------------------------------------
+	// Conversational login / password flows (no forms). The state lives on the server for 10 minutes.
+	// ---------------------------------------------------------------
+
+	const FLOW_TTL = 600;
+
+	private static function flow_key() {
+		$uid = get_current_user_id();
+		$ua  = isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
+		return 'bookapp_ai_flow_' . ( $uid ? 'u' . $uid : 'g' . md5( self::ip() . $ua ) );
+	}
+
+	public static function flow_start( $step, $extra = array() ) {
+		set_transient( self::flow_key(), array_merge( array( 'step' => $step ), $extra ), self::FLOW_TTL );
+	}
+
+	private static function flow_clear() {
+		delete_transient( self::flow_key() );
+	}
+
+	private static function out( $text, $redact = false, $extra = array() ) {
+		return array_merge(
+			array(
+				'reply'    => $text,
+				'products' => array(),
+				'actions'  => array(),
+				'links'    => array(),
+				'redact'   => $redact,
+			),
+			$extra
+		);
+	}
+
+	/** E-mail the customer a reset link. Always looks the same from outside. */
+	private static function send_reset( $login ) {
+		$login = trim( (string) $login );
+		if ( '' === $login || ! self::within( 'reset' . self::ip(), 3, HOUR_IN_SECONDS ) || ! self::within( 'resetl' . strtolower( $login ), 2, HOUR_IN_SECONDS ) ) {
+			return;
+		}
+		$user = is_email( $login ) ? get_user_by( 'email', $login ) : get_user_by( 'login', $login );
+		if ( ! $user || ! self::is_customer( $user ) ) {
+			return;
+		}
+		$_POST['user_login'] = $user->user_login;
+		if ( class_exists( 'WC_Shortcode_My_Account' ) && method_exists( 'WC_Shortcode_My_Account', 'retrieve_password' ) ) {
+			WC_Shortcode_My_Account::retrieve_password();
+		} else {
+			retrieve_password( $user->user_login );
+		}
+		unset( $_POST['user_login'] );
+		if ( function_exists( 'wc_clear_notices' ) ) {
+			wc_clear_notices();
+		}
+	}
+
+	/** Handle a message that belongs to an account conversation. @return array|null null = not for us. */
+	public static function converse( $message ) {
+		$msg      = trim( (string) $message );
+		$logged   = is_user_logged_in();
+		$st       = get_transient( self::flow_key() );
+		$step     = is_array( $st ) && ! empty( $st['step'] ) ? $st['step'] : '';
+		$user_lbl = '(?:اسم\s*المستخدم|المستخدم|يوزر\s*نيم|يوزرنيم|يوزر|username|user\s*name|user|الايميل|الإيميل|ايميل|إيميل|e-?mail)';
+		$pw_lbl   = '(?:password|passwd|pwd|pass|باسورد|الباسورد|بسورد|كلمة\s*(?:ال)?(?:مرور|سر)|كود|الكود|code|otp)(?:\s+(?:جديد|الجديد|القديم|الحالي|الجديدة|الحالية|new|old))?';
+		$strip    = function ( $s, $labels ) {
+			return trim( preg_replace( '/^(?:' . $labels . ')\s*(?:هو|هي|[:=：])\s*/iu', '', $s ) );
+		};
+
+		if ( $step && preg_match( '/^(?:الغ[يى]|إلغاء|الغاء|كنسل|cancel|سيبك|خلاص|مش عاوز)[\s.!،]*$/iu', $msg ) ) {
+			self::flow_clear();
+			return self::out( 'تمام، لغيت العملية.' );
+		}
+
+		// Starting words work with or without a running flow.
+		$words = preg_split( '/\s+/u', $msg );
+		$short = count( $words ) <= 9;
+		if ( $short && ! $logged && preg_match( '/(?:نسيت|مش\s*فاكر|ضاع|ضيّعت|ضيعت|مش\s*معاي?ا?|مش\s*عارف).{0,20}(?:الباسورد|باسورد|كلمة|الرقم\s*السري)|forgot.{0,12}password|reset.{0,12}password/iu', $msg ) ) {
+			self::flow_start( 'forgot_user' );
+			return self::out( 'مفيش مشكلة. اكتب الإيميل أو اسم المستخدم بتاعك وأنا ببعتلك رابط على إيميلك تختار منه كلمة مرور جديدة.' );
+		}
+		if ( ! $step && $short ) {
+			if ( ! $logged && preg_match( '/(?:سجل(?:ني)?|سجّل|تسجيل|ادخل(?:ني)?|أدخل(?:ني)?)\s*(?:ال)?دخول|\blog\s*-?in\b|\bsign\s*-?in\b/iu', $msg ) ) {
+				self::flow_start( 'login_user' );
+				return self::out( 'تمام. اكتب اسم المستخدم أو الإيميل بتاعك.' );
+			}
+			if ( $logged && preg_match( '/(?:غي[ّ]?ر|عد[ّ]?ل|اغير|أغير|تغيير|تعديل)\s*(?:ال)?(?:باسورد|كلمة\s*(?:ال)?(?:مرور|سر))|change.{0,10}password/iu', $msg ) ) {
+				self::flow_start( 'pw_proof' );
+				return self::out( 'علشان أغيّر كلمة المرور اكتب كلمة المرور الحالية، أو قول «ابعتلي كود» وأبعتلك كود على إيميلك.' );
+			}
+		}
+		if ( ! $step ) {
+			return null;
+		}
+
+		// A normal sentence inside a one-word step means the customer moved on.
+		$one_word = function ( $v ) {
+			return '' !== $v && ! preg_match( '/\s/u', $v ) && mb_strlen( $v ) <= 100;
+		};
+
+		switch ( $step ) {
+			case 'login_user':
+				$v = $strip( $msg, $user_lbl );
+				if ( ! $one_word( $v ) ) {
+					self::flow_clear();
+					return null;
+				}
+				self::flow_start( 'login_pass', array( 'user' => $v ) );
+				return self::out( 'تمام، دلوقتي اكتب كلمة المرور.' );
+
+			case 'login_pass':
+				if ( $logged ) {
+					self::flow_clear();
+					return null;
+				}
+				$done = self::attempt( isset( $st['user'] ) ? $st['user'] : '', $strip( $msg, $pw_lbl ) );
+				if ( is_wp_error( $done ) ) {
+					if ( 'bookapp_too_many' === $done->get_error_code() ) {
+						self::flow_clear();
+						return self::out( 'محاولات كتير، استنى شوية وجرّب تاني.', true );
+					}
+					self::flow_start( 'login_user' );
+					return self::out( 'اليوزر أو كلمة المرور غلط. اكتب اسم المستخدم تاني، أو قول «نسيت الباسورد».', true );
+				}
+				self::flow_clear();
+				return self::out( 'أهلًا بيك ' . $done['name'] . '، اتسجّل دخولك ✓', true, array( 'login' => $done ) );
+
+			case 'forgot_user':
+				$v = $strip( $msg, $user_lbl );
+				if ( ! $one_word( $v ) ) {
+					self::flow_clear();
+					return null;
+				}
+				self::send_reset( $v );
+				self::flow_clear();
+				return self::out( 'لو في حساب بالبيانات دي، بعتنا لك رابط على إيميلك تختار منه كلمة مرور جديدة ✓ بعدها ارجع سجّل دخول.' );
+
+			case 'pw_proof':
+				if ( ! $logged ) {
+					self::flow_clear();
+					return null;
+				}
+				if ( preg_match( '/كود|otp|ابعت|code/iu', $msg ) && count( $words ) <= 4 ) {
+					$sent = self::send_otp( wp_get_current_user() );
+					if ( is_wp_error( $sent ) ) {
+						self::flow_clear();
+						return self::out( 'طلبت أكواد كتير، جرّب بعد ساعة.' );
+					}
+					self::flow_start( 'pw_code' );
+					return self::out( 'بعتنا لك كود على إيميلك. اكتبه هنا.' );
+				}
+				if ( ! self::proof_ok( wp_get_current_user(), $strip( $msg, $pw_lbl ), '' ) ) {
+					return self::out( 'كلمة المرور الحالية غلط. جرّب تاني أو قول «ابعتلي كود».', true );
+				}
+				self::flow_start( 'pw_new' );
+				return self::out( 'تمام. اكتب كلمة المرور الجديدة (8 حروف على الأقل).', true );
+
+			case 'pw_code':
+				if ( ! $logged ) {
+					self::flow_clear();
+					return null;
+				}
+				if ( ! self::proof_ok( wp_get_current_user(), '', preg_replace( '/\D/', '', $msg ) ) ) {
+					return self::out( 'الكود غلط أو انتهت صلاحيته. اكتبه تاني، أو قول «ابعتلي كود» لكود جديد.', true );
+				}
+				self::flow_start( 'pw_new' );
+				return self::out( 'الكود صح. اكتب كلمة المرور الجديدة (8 حروف على الأقل).', true );
+
+			case 'pw_new':
+				if ( ! $logged ) {
+					self::flow_clear();
+					return null;
+				}
+				$new = $strip( $msg, $pw_lbl );
+				if ( strlen( $new ) < 8 ) {
+					return self::out( 'لازم 8 حروف على الأقل. اكتبها تاني.', true );
+				}
+				$user = wp_get_current_user();
+				delete_user_meta( $user->ID, self::OTP_META );
+				wp_update_user( array( 'ID' => $user->ID, 'user_pass' => $new ) );
+				$nonce = self::start_session( get_userdata( $user->ID ) );
+				self::flow_clear();
+				return self::out( 'اتغيّرت كلمة المرور ✓', true, array( 'login' => array( 'nonce' => $nonce, 'user' => $user->ID, 'name' => $user->display_name ) ) );
+		}
+		self::flow_clear();
+		return null;
 	}
 
 	/** Fields the chat may read and change. E-mail and password are not among them. */

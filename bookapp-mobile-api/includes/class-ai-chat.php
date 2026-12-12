@@ -65,6 +65,11 @@ class BookApp_API_AI_Chat {
 				'links'    => array(),
 			);
 		}
+		// Login / forgot-password / password-change conversations run on the server, step by step.
+		$flow = BookApp_API_AI_Account::converse( $message );
+		if ( null !== $flow ) {
+			return $flow;
+		}
 		// Credentials typed into the chat are handled here and never reach the model or the saved history.
 		$pw_label   = '(?:password|passwd|pwd|pass|باسورد|الباسورد|بسورد|كلمة\s*(?:ال)?(?:مرور|سر))(?:\s+(?:جديد|الجديد|القديم|الحالي|الجديدة|الحالية|new|old))?';
 		$user_label = '(?:اسم\s*المستخدم|المستخدم|يوزر\s*نيم|يوزرنيم|يوزر|username|user\s*name|user|الايميل|الإيميل|ايميل|إيميل|e-?mail)';
@@ -80,18 +85,17 @@ class BookApp_API_AI_Chat {
 			if ( ! $logged_in && preg_match( '/' . $user_label . '\s*(?:هو|هي|[:=：])\s*(\S+)/iu', $message, $who ) ) {
 				$done = BookApp_API_AI_Account::attempt( $who[1], $pw[1] );
 				if ( is_wp_error( $done ) ) {
-					$reply['reply']   = 'مقدرتش أسجّل دخولك: ' . ( 'bookapp_too_many' === $done->get_error_code() ? 'محاولات كتير، استنى شوية وجرّب تاني.' : 'اليوزر أو كلمة المرور غلط.' );
-					$reply['actions'] = array( array( 'type' => 'login_form' ) );
+					$reply['reply'] = 'مقدرتش أسجّل دخولك: ' . ( 'bookapp_too_many' === $done->get_error_code() ? 'محاولات كتير، استنى شوية وجرّب تاني.' : 'اليوزر أو كلمة المرور غلط. اكتبهم تاني، أو قول «نسيت الباسورد».' );
 				} else {
 					$reply['reply'] = 'أهلًا بيك ' . $done['name'] . '، اتسجّل دخولك ✓';
 					$reply['login'] = $done;
 				}
 			} elseif ( $logged_in ) {
-				$reply['reply']   = 'لتغيير كلمة المرور استخدم النموذج.';
-				$reply['actions'] = array( array( 'type' => 'password_form' ) );
+				BookApp_API_AI_Account::flow_start( 'pw_proof' );
+				$reply['reply'] = 'لتغيير كلمة المرور اكتب كلمة المرور الحالية، أو قول «ابعتلي كود».';
 			} else {
-				$reply['reply']   = 'اكتب اليوزر والباسورد مع بعض (اسم المستخدم: ... والباسورد: ...) أو استخدم النموذج تحت.';
-				$reply['actions'] = array( array( 'type' => 'login_form' ) );
+				BookApp_API_AI_Account::flow_start( 'login_user' );
+				$reply['reply'] = 'اكتب اسم المستخدم أو الإيميل الأول، وبعده كلمة المرور.';
 			}
 			return $reply;
 		}
@@ -265,7 +269,7 @@ class BookApp_API_AI_Chat {
 			. "- لو العميل سأل عن أشهر كتاب أو الأكثر مبيعًا أو الأكثر طلبًا، استخدم popular_books (limit = 1 لو سأل عن كتاب واحد). الشهرة محسوبة من المبيعات والإضافة للمفضلة في المتجر.
 "
 			. "- لو العميل طلب اقتراحات («اقترح لي» أو «إيه تاني ممكن يعجبني») نادِ recommend_books. لو بيتكلم عن كتاب معيّن بيحبه («اقترح كتب زي كتاب كذا») هات الـ id بتاعه من search_books وابعته كـ like_id. من غير كتاب معيّن الاقتراح شخصي ومحتاج تسجيل دخول: لو رجعت login_required قل له يسجّل دخوله، ولو no_history اعرض له popular_books كبديل وقل إنه الأكثر رواجًا. لا تقترح كتبًا من عندك.\n"
-			. "- تسجيل الدخول وتغيير كلمة المرور بيتموا بنموذج آمن بيظهر للعميل: نادِ request_login أو request_password_change. ممنوع تطلب أو تقبل كلمة مرور أو كود في نص الشات، ولو العميل كتب واحدة قل له يستخدم النموذج وما تكررهاش. عرض البيانات بـ get_profile وتعديل الاسم أو الموبايل أو العنوان بـ update_profile بعد ما العميل يذكر القيم الجديدة. الإيميل ما يتغيرش من الشات.\n"
+			. "- تسجيل الدخول وتغيير كلمة المرور بيتموا كمحادثة داخل الشات والسيرفر هو اللي بيتولى الخطوات: لو العميل عاوز يدخل نادِ request_login وقل له يكتب اسم المستخدم أو الإيميل (جملة قصيرة) وبعدها السيرفر بيطلب الباسورد. لو عاوز يغيّر كلمة المرور نادِ request_password_change. لو نسي الباسورد قل له يكتب «نسيت الباسورد». ما تكررش أي باسورد أو كود يظهر في المحادثة. عرض البيانات بـ get_profile وتعديل الاسم أو الموبايل أو العنوان بـ update_profile بعد ما العميل يذكر القيم الجديدة. الإيميل ما يتغيرش من الشات.\n"
 			. "- الشكاوى: اسأل العميل عن تفاصيل المشكلة (ورقم الطلب لو في)، ولخّصها له واستأذنه قبل الإرسال، وبعد موافقته نادِ submit_complaint. لو مش مسجّل دخول نادِ request_login الأول. لو رجعت received قل له إن الشكوى وصلت للفريق وهيتواصلوا معاه. ما تعدش بوقت أو بحل.\n"
 			. "- أسئلة المتجر (الاسترجاع، الخصوصية، الشروط...) جاوب عليها من store_info بس (نادِها الأول من غير id عشان تشوف الصفحات، وبعدين بالـ id الصح)، وإن ما لقيتش المعلومة قل إنها مش متاحة ولا تخمّن.\n"
 			. "- التقييم: لو العميل عاوز يقيّم كتاب خد منه عدد النجوم (1-5) وتعليق اختياري، ثم نادِ rate_book. لو رجعت pending_moderation قل إن التقييم هيظهر بعد مراجعة الإدارة. ولو رجعت read_details_first نادِ get_book للكتاب ده واعرض للعميل تفاصيله، وبعدين اطلب التقييم. ولو already_reviewed قل إنه قيّم الكتاب قبل كده. لو مش مسجّل دخول نادِ request_login.\n"
@@ -357,8 +361,8 @@ class BookApp_API_AI_Chat {
 				),
 				array(),
 			),
-			'request_login'   => array( 'Show the customer a secure login form. Use when they want to log in or an action needs login. Passwords never go through you.', array(), array() ),
-			'request_password_change' => array( 'Show the logged-in customer a secure form to change the password (old password or e-mailed code).', array(), array() ),
+			'request_login'   => array( 'Start the in-chat login conversation (username, then password). Use when the customer wants to log in or an action needs login. Passwords never reach you.', array(), array() ),
+			'request_password_change' => array( 'Start the in-chat password change for the logged-in customer (current password or e-mailed code, then the new one).', array(), array() ),
 			'store_info'      => array(
 				'Store information from its own pages (terms, privacy, refund and return policy, and similar). You do not know the ids: ALWAYS call it first WITHOUT id to list the pages, then again with the id of the matching page.',
 				array( 'id' => $id ),
@@ -756,15 +760,15 @@ class BookApp_API_AI_Chat {
 			if ( is_user_logged_in() ) {
 				return array( 'status' => 'already_logged_in', 'name' => wp_get_current_user()->display_name );
 			}
-			self::$actions[] = array( 'type' => 'login_form' );
-			return array( 'status' => 'form_shown', 'note' => 'A secure login form is now shown to the customer. Tell them to fill it in. Never ask for or accept a password or code in the chat text.' );
+			BookApp_API_AI_Account::flow_start( 'login_user' );
+			return array( 'status' => 'login_started', 'say' => 'اكتب اسم المستخدم أو الإيميل بتاعك.', 'note' => 'Login now continues in the chat. Ask for the username or e-mail only (one short sentence); the next messages are handled by the server and never reach you.' );
 		}
 		if ( 'request_password_change' === $name ) {
 			if ( ! is_user_logged_in() ) {
 				return array( 'error' => 'login_required' );
 			}
-			self::$actions[] = array( 'type' => 'password_form' );
-			return array( 'status' => 'form_shown', 'note' => 'A secure form is shown: it takes the old password, or an e-mailed code, and the new password. Never ask for or accept passwords or codes in the chat text.' );
+			BookApp_API_AI_Account::flow_start( 'pw_proof' );
+			return array( 'status' => 'password_change_started', 'say' => 'اكتب كلمة المرور الحالية، أو قول «ابعتلي كود» وأبعتلك كود على إيميلك.', 'note' => 'The password change continues in the chat. Ask for the current password or tell them they can ask for an e-mailed code; the next messages are handled by the server.' );
 		}
 		if ( 'store_info' === $name ) {
 			return BookApp_API_AI_Extras::store_info( $args );
