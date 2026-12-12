@@ -682,6 +682,7 @@ class BookApp_API_AI_Chat {
 		$out = array();
 		foreach ( is_wp_error( $terms ) ? array() : $terms as $term ) {
 			if ( ! BookApp_API_Visibility::is_term_hidden( $term->term_id ) ) {
+				self::link_term( $term );
 				$out[] = array(
 					'id'   => (int) $term->term_id,
 					'name' => self::text( $term->name ),
