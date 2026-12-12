@@ -83,17 +83,26 @@
 	avatar.appendChild(logoImg);
 	brand.append(avatar, el('span', '', t.title));
 	head.appendChild(brand);
-	var reset = el('button', 'ba-chat__reset', t.reset);
-	reset.type = 'button';
-	var nav = link(cfg.full ? cfg.home : cfg.page, cfg.full ? t.store : t.full);
-	nav.className = 'ba-chat__nav';
-	if (lang === 'en' && !cfg.full) {
-		nav.href = cfg.page.replace(/(\/en)?\/ai-chat\/$/, '/en/ai-chat/');
+	function icon(node, fa, label) {
+		var i = el('i', 'fa-solid ' + fa);
+		i.setAttribute('aria-hidden', 'true');
+		node.appendChild(i);
+		node.setAttribute('aria-label', label);
+		node.title = label;
+		node.classList.add('ba-chat__icon');
+		return node;
 	}
-	var chatsBtn = el('button', 'ba-chat__reset', t.chats);
+	var reset = icon(el('button', 'ba-chat__reset'), 'fa-pen-to-square', t.reset);
+	reset.type = 'button';
+	var chatsBtn = icon(el('button', 'ba-chat__reset'), 'fa-clock-rotate-left', t.chats);
 	chatsBtn.type = 'button';
 	var tools = el('span', 'ba-chat__tools');
-	tools.append(nav, chatsBtn, reset);
+	if (cfg.full) {
+		var nav = icon(link(cfg.home, ''), 'fa-store', t.store);
+		nav.className += ' ba-chat__nav';
+		tools.append(nav);
+	}
+	tools.append(chatsBtn, reset);
 	head.appendChild(tools);
 	var log = el('div', 'ba-chat__log');
 	var form = el('form', 'ba-chat__form');
