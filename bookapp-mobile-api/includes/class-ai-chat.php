@@ -449,6 +449,42 @@ class BookApp_API_AI_Chat {
 		return array_values( array_unique( $out ) );
 	}
 
+	/** Every wanted word appears in the title, allowing one typo (store titles have some). */
+	private static function tokens_covered( array $wanted, array $have ) {
+		foreach ( $wanted as $w ) {
+			$ok  = false;
+			$wc  = preg_split( '//u', $w, -1, PREG_SPLIT_NO_EMPTY );
+			foreach ( $have as $h ) {
+				if ( $h === $w ) {
+					$ok = true;
+					break;
+				}
+				$hc = preg_split( '//u', $h, -1, PREG_SPLIT_NO_EMPTY );
+				if ( count( $wc ) >= 5 && abs( count( $wc ) - count( $hc ) ) <= 1 && self::char_distance( $wc, $hc ) <= 1 ) {
+					$ok = true;
+					break;
+				}
+			}
+			if ( ! $ok ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Levenshtein on character arrays (PHP's own works on bytes, wrong for Arabic). */
+	private static function char_distance( array $a, array $b ) {
+		$prev = range( 0, count( $b ) );
+		foreach ( $a as $i => $ca ) {
+			$cur = array( $i + 1 );
+			foreach ( $b as $j => $cb ) {
+				$cur[ $j + 1 ] = min( $prev[ $j + 1 ] + 1, $cur[ $j ] + 1, $prev[ $j ] + ( $ca === $cb ? 0 : 1 ) );
+			}
+			$prev = $cur;
+		}
+		return end( $prev );
+	}
+
 	private static function search_books( array $args ) {
 		$limit   = max( 1, min( self::MAX_CARDS, empty( $args['limit'] ) ? 6 : absint( $args['limit'] ) ) );
 		$phrases = array();
@@ -538,8 +574,9 @@ class BookApp_API_AI_Chat {
 			$matched = array();
 			if ( $tokens ) {
 				foreach ( $ids as $id ) {
-					$have = self::title_tokens( get_the_title( $id ) );
-					if ( ! array_diff( $tokens, $have ) ) {
+					$core = preg_split( '/\s[–—-]\s/u', html_entity_decode( get_the_title( $id ) ), 2 ); // Drop the author suffix.
+					$have = self::title_tokens( $core[0] );
+					if ( count( $have ) <= count( $tokens ) * 2 + 2 && self::tokens_covered( $tokens, $have ) ) { // A short request must not match a long unrelated title.
 						$matched[] = $id;
 					}
 				}
