@@ -59,6 +59,7 @@ class BookApp_API_AI_Settings {
 			'enabled'        => 1,
 			'access'         => 'testers',
 			'testers'        => '',
+			'complaint_email' => '',
 			'provider'       => 'openai',
 			'openai_key'     => '',
 			'openai_model'   => 'gpt-4o-mini',
@@ -140,6 +141,7 @@ class BookApp_API_AI_Settings {
 		$new['enabled'] = empty( $in['enabled'] ) ? 0 : 1;
 		$new['access']  = ( isset( $in['access'] ) && 'everyone' === $in['access'] ) ? 'everyone' : 'testers';
 		$new['testers'] = isset( $in['testers'] ) ? sanitize_textarea_field( $in['testers'] ) : '';
+		$new['complaint_email'] = isset( $in['complaint_email'] ) && is_email( $in['complaint_email'] ) ? sanitize_email( $in['complaint_email'] ) : '';
 
 		$new['provider'] = ( isset( $in['provider'] ) && 'gemini' === $in['provider'] ) ? 'gemini' : 'openai';
 
@@ -312,6 +314,10 @@ class BookApp_API_AI_Settings {
 					<tr>
 						<th scope="row"><label for="testers">إيميلات التجربة</label></th>
 						<td><textarea id="testers" name="ai[testers]" rows="3" class="large-text code" dir="ltr"><?php echo esc_textarea( $s['testers'] ); ?></textarea></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="complaint_email">إيميل الشكاوى</label></th>
+						<td><input id="complaint_email" type="email" name="ai[complaint_email]" class="regular-text" dir="ltr" value="<?php echo esc_attr( $s['complaint_email'] ); ?>"><p class="description">الشكاوى من الشات بتظهر في قايمة «الشكاوى» وبتتبعت هنا. لو فاضي بتروح لإيميل مدير الموقع.</p></td>
 					</tr>
 				</table>
 
