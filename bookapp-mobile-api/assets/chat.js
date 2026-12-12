@@ -107,21 +107,32 @@
 	}
 
 	// Plain text with the server's trusted links (author names...) turned into anchors.
+	// Longest names go first so "روايات مترجمة" is linked whole before "روايات" is tried,
+	// and a name only matches as a whole word, never inside another word.
+	var LETTER = /[\u0621-\u065F\u0670-\u06FFA-Za-z0-9_]/;
+	function splitName(part, l) {
+		var out = [];
+		var from = 0;
+		var at;
+		while ((at = part.indexOf(l.text, from)) > -1) {
+			var end = at + l.text.length;
+			if (LETTER.test(part.charAt(at - 1) || ' ') || LETTER.test(part.charAt(end) || ' ')) {
+				from = at + 1;
+				continue;
+			}
+			out.push(part.slice(0, at), link(l.url, l.text));
+			part = part.slice(end);
+			from = 0;
+		}
+		out.push(part);
+		return out;
+	}
+
 	function fill(node, text, links) {
 		var parts = [text];
-		(links || []).forEach(function (l) {
+		(links || []).slice().sort(function (x, y) { return y.text.length - x.text.length; }).forEach(function (l) {
 			parts = parts.reduce(function (acc, part) {
-				if (typeof part !== 'string') {
-					return acc.concat(part);
-				}
-				var bits = part.split(l.text);
-				bits.forEach(function (bit, i) {
-					if (i) {
-						acc.push(link(l.url, l.text));
-					}
-					acc.push(bit);
-				});
-				return acc;
+				return acc.concat(typeof part === 'string' ? splitName(part, l) : [part]);
 			}, []);
 		});
 		parts.forEach(function (part) {
