@@ -202,6 +202,8 @@ class BookApp_API_AI_Chat {
 			. "- لو العميل طلب اقتراحات («اقترح لي» أو «إيه تاني ممكن يعجبني») نادِ recommend_books. لو بيتكلم عن كتاب معيّن بيحبه («اقترح كتب زي كتاب كذا») هات الـ id بتاعه من search_books وابعته كـ like_id. من غير كتاب معيّن الاقتراح شخصي ومحتاج تسجيل دخول: لو رجعت login_required قل له يسجّل دخوله، ولو no_history اعرض له popular_books كبديل وقل إنه الأكثر رواجًا. لا تقترح كتبًا من عندك.\n"
 			. "- تسجيل الدخول وتغيير كلمة المرور بيتموا بنموذج آمن بيظهر للعميل: نادِ request_login أو request_password_change. ممنوع تطلب أو تقبل كلمة مرور أو كود في نص الشات، ولو العميل كتب واحدة قل له يستخدم النموذج وما تكررهاش. عرض البيانات بـ get_profile وتعديل الاسم أو الموبايل أو العنوان بـ update_profile بعد ما العميل يذكر القيم الجديدة. الإيميل ما يتغيرش من الشات.\n"
 			. "- الشكاوى: اسأل العميل عن تفاصيل المشكلة (ورقم الطلب لو في)، ولخّصها له واستأذنه قبل الإرسال، وبعد موافقته نادِ submit_complaint. لو مش مسجّل دخول نادِ request_login الأول. لو رجعت received قل له إن الشكوى وصلت للفريق وهيتواصلوا معاه. ما تعدش بوقت أو بحل.\n"
+			. "- أسئلة المتجر (الاسترجاع، الخصوصية، الشروط...) جاوب عليها من store_info بس (نادِها الأول من غير id عشان تشوف الصفحات، وبعدين بالـ id الصح)، وإن ما لقيتش المعلومة قل إنها مش متاحة ولا تخمّن.\n"
+			. "- التقييم: لو العميل عاوز يقيّم كتاب خد منه عدد النجوم (1-5) وتعليق اختياري، ثم نادِ rate_book. لو رجعت pending_moderation قل إن التقييم هيظهر بعد مراجعة الإدارة. ولو already_reviewed قل إنه قيّم الكتاب قبل كده. لو مش مسجّل دخول نادِ request_login.\n"
 			. "- للفلترة بمؤلف أو دار نشر أو تصنيف أو براند، هات الـ id من list_terms الأول.\n"
 			. "- لما العميل يطلب كتبًا (مثلًا «هات لي 10 كتب») بعد كلام عن موضوع معين، اعتبر الموضوع نفسه مستمرًا ما لم يغيّره. نادِ search_books بـ queries: كلمات ومرادفات وأسماء كتب ومؤلفين مشهورين في الموضوع (حتى 8)، وlimit بالعدد المطلوب (حتى 10).\n"
 			. "- ما تذكرش أي عدد للكتب في ردك قبل ما تشوف نتيجة الأداة. العدد الحقيقي هو returned. لو returned أقل من المطلوب قل بصدق «لقيت N كتب في الموضوع ده» (N هو الرقم الفعلي)، ولو not_found فيه استعلامات فاضية جرّب بحث تاني واحد بمرادفات أو موضوع قريب قبل ما ترد. لا تناقض نفسك بين جملتين.\n"
@@ -292,6 +294,20 @@ class BookApp_API_AI_Chat {
 			),
 			'request_login'   => array( 'Show the customer a secure login form. Use when they want to log in or an action needs login. Passwords never go through you.', array(), array() ),
 			'request_password_change' => array( 'Show the logged-in customer a secure form to change the password (old password or e-mailed code).', array(), array() ),
+			'store_info'      => array(
+				'Store information from its own pages (terms, privacy, refund and return policy, and similar). You do not know the ids: ALWAYS call it first WITHOUT id to list the pages, then again with the id of the matching page.',
+				array( 'id' => $id ),
+				array(),
+			),
+			'rate_book'       => array(
+				'Post the logged-in customer review of a book: rating 1-5 and an optional comment. Only after the customer gave the rating and confirmed.',
+				array(
+					'id'      => $id,
+					'rating'  => $id,
+					'comment' => array( 'type' => 'string' ),
+				),
+				array( 'id', 'rating' ),
+			),
 			'submit_complaint' => array(
 				'Send the logged-in customer\'s complaint to the store team. Call only after the customer has told you the complaint details and confirmed they want to send it. message = the complaint in the customer\'s own words.',
 				array( 'message' => array( 'type' => 'string' ) ),
@@ -684,6 +700,12 @@ class BookApp_API_AI_Chat {
 			}
 			self::$actions[] = array( 'type' => 'password_form' );
 			return array( 'status' => 'form_shown', 'note' => 'A secure form is shown: it takes the old password, or an e-mailed code, and the new password. Never ask for or accept passwords or codes in the chat text.' );
+		}
+		if ( 'store_info' === $name ) {
+			return BookApp_API_AI_Extras::store_info( $args );
+		}
+		if ( 'rate_book' === $name ) {
+			return BookApp_API_AI_Extras::rate_book( $args );
 		}
 		if ( 'submit_complaint' === $name ) {
 			return BookApp_API_AI_Complaints::submit( $args );

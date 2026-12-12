@@ -787,6 +787,7 @@ Content-Type: application/json
   "history": []
 }
 
+### Website chat history (cookie session + X-WP-Nonce, logged-in customer): GET {{bookapp}}/ai/history | GET {{bookapp}}/ai/history?id=<id> | POST {{bookapp}}/ai/history {"id":"abc","messages":[{"role":"user","content":"..."}]}
 ### Website chat account (cookie session, browser only; need ?ai=true cookie). Login:
 # POST {{bookapp}}/ai/account/login   {"login": "...", "password": "..."}  -> {nonce,user,name}
 # POST {{bookapp}}/ai/account/otp     (logged in, X-WP-Nonce)  e-mails a 6-digit code

@@ -17,6 +17,7 @@
 				email: 'الإيميل أو اسم المستخدم', pass: 'كلمة المرور', login: 'تسجيل الدخول', welcome: 'أهلًا بيك ',
 				badLogin: 'الإيميل أو كلمة المرور غلط.', tooMany: 'محاولات كتير، استنى شوية وجرّب تاني.', oldPass: 'كلمة المرور الحالية', newPass: 'كلمة المرور الجديدة (8 أحرف على الأقل)',
 				useCode: 'أو ابعتلي كود على الإيميل', code: 'الكود اللي وصلك', codeSent: 'بعتنا الكود على إيميلك.', change: 'غيّر كلمة المرور', changed: 'كلمة المرور اتغيّرت ✓',
+				chats: 'محادثاتي', noChats: 'مفيش محادثات محفوظة لسه.', chatsLogin: 'سجّل دخولك علشان تشوف محادثاتك القديمة.', untitled: 'محادثة',
 				short: 'كلمة المرور لازم 8 أحرف على الأقل.', badProof: 'كلمة المرور الحالية أو الكود غلط.', useOld: 'أو استخدم كلمة المرور الحالية'
 		},
 		en: {
@@ -30,6 +31,7 @@
 				email: 'E-mail or username', pass: 'Password', login: 'Log in', welcome: 'Welcome ',
 				badLogin: 'Wrong e-mail or password.', tooMany: 'Too many attempts. Wait a little.', oldPass: 'Current password', newPass: 'New password (8+ characters)',
 				useCode: 'Or e-mail me a code', code: 'Code from your e-mail', codeSent: 'We sent the code to your e-mail.', change: 'Change password', changed: 'Password changed ✓',
+				chats: 'My chats', noChats: 'No saved chats yet.', chatsLogin: 'Log in to see your earlier chats.', untitled: 'Chat',
 				short: 'Password must be at least 8 characters.', badProof: 'Current password or code is wrong.', useOld: 'Or use your current password'
 		}
 	};
@@ -88,8 +90,10 @@
 	if (lang === 'en' && !cfg.full) {
 		nav.href = cfg.page.replace(/(\/en)?\/ai-chat\/$/, '/en/ai-chat/');
 	}
+	var chatsBtn = el('button', 'ba-chat__reset', t.chats);
+	chatsBtn.type = 'button';
 	var tools = el('span', 'ba-chat__tools');
-	tools.append(nav, reset);
+	tools.append(nav, chatsBtn, reset);
 	head.appendChild(tools);
 	var log = el('div', 'ba-chat__log');
 	var form = el('form', 'ba-chat__form');
@@ -376,9 +380,56 @@
 		});
 	}
 
+	function newConvId() {
+		return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+	}
+	var convId = sessionStorage.getItem('bookapp_conv_id') || newConvId();
+	sessionStorage.setItem('bookapp_conv_id', convId);
+
 	function save() {
 		history = history.slice(-20);
 		sessionStorage.setItem(KEY, JSON.stringify(history));
+		// Logged-in customers also keep the conversation on the server.
+		if (cfg.user && cfg.nonce && history.length) {
+			fetch(cfg.chat.replace(/ai\/chat/, 'ai/history'), {
+				method: 'POST',
+				credentials: 'same-origin',
+				headers: headers(),
+				body: JSON.stringify({ id: convId, messages: history })
+			}).catch(function () {});
+		}
+	}
+
+	function showChats() {
+		if (!cfg.user || !cfg.nonce) {
+			bubble('system', t.chatsLogin);
+			return;
+		}
+		fetch(cfg.chat.replace(/ai\/chat/, 'ai/history'), { credentials: 'same-origin', headers: headers() })
+			.then(function (res) { return res.json(); })
+			.then(function (data) {
+				var list = data.conversations || [];
+				var box = el('div', 'ba-chat__msg ba-chat__msg--system ba-chat__chats');
+				if (!list.length) {
+					box.textContent = t.noChats;
+				}
+				list.forEach(function (c) {
+					box.appendChild(button((c.title || t.untitled) + ' · ' + new Date(c.updated * 1000).toLocaleDateString(lang === 'en' ? 'en' : 'ar-EG'), function () {
+						fetch(cfg.chat.replace(/ai\/chat/, 'ai/history') + (/\?/.test(cfg.chat) ? '&' : '?') + 'id=' + encodeURIComponent(c.id), { credentials: 'same-origin', headers: headers() })
+							.then(function (res) { return res.json(); })
+							.then(function (conv) {
+								history = conv.messages || [];
+								convId = c.id;
+								sessionStorage.setItem('bookapp_conv_id', convId);
+								sessionStorage.setItem(KEY, JSON.stringify(history));
+								render();
+							});
+					}));
+				});
+				log.appendChild(box);
+				log.scrollTop = log.scrollHeight;
+			})
+			.catch(function () { bubble('system', t.fail); });
 	}
 
 	function headers(extra) {
@@ -667,8 +718,11 @@
 			input.focus();
 		}
 	});
+	chatsBtn.addEventListener('click', showChats);
 	reset.addEventListener('click', function () {
 		history = [];
+		convId = newConvId();
+		sessionStorage.setItem('bookapp_conv_id', convId);
 		save();
 		render();
 	});

@@ -41,6 +41,7 @@ class BookApp_API_Plugin {
 		BookApp_API_AI_REST::init();
 		BookApp_API_AI_Account::init();
 		BookApp_API_AI_Complaints::init();
+		BookApp_API_AI_Extras::init();
 		BookApp_API_Site_Search::init();
 		BookApp_API_Chat_Widget::init();
 		if ( is_admin() ) {
