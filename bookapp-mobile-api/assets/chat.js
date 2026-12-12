@@ -19,7 +19,7 @@
 				useCode: 'أو ابعتلي كود على الإيميل', code: 'الكود اللي وصلك', codeSent: 'بعتنا الكود على إيميلك.', change: 'غيّر كلمة المرور', changed: 'كلمة المرور اتغيّرت ✓',
 				hidden: '••• (اتمسحت رسالة فيها بيانات دخول)',
 				hidden: '••• (اتمسحت رسالة فيها بيانات دخول)',
-				chats: 'محادثاتي', logout: 'تسجيل الخروج', logoutAsk: 'تسجيل الخروج من حسابك؟', logoutYes: 'خروج', logoutNo: 'إلغاء', noChats: 'مفيش محادثات محفوظة لسه.', chatsLogin: 'سجّل دخولك علشان تشوف محادثاتك القديمة.', untitled: 'محادثة',
+				chats: 'محادثاتي', close: 'إغلاق الشات', noChats: 'مفيش محادثات محفوظة لسه.', chatsLogin: 'سجّل دخولك علشان تشوف محادثاتك القديمة.', untitled: 'محادثة',
 				short: 'كلمة المرور لازم 8 أحرف على الأقل.', badProof: 'كلمة المرور الحالية أو الكود غلط.', useOld: 'أو استخدم كلمة المرور الحالية'
 		},
 		en: {
@@ -35,7 +35,7 @@
 				useCode: 'Or e-mail me a code', code: 'Code from your e-mail', codeSent: 'We sent the code to your e-mail.', change: 'Change password', changed: 'Password changed ✓',
 				hidden: '••• (message with login details removed)',
 				hidden: '••• (message with login details removed)',
-				chats: 'My chats', logout: 'Log out', logoutAsk: 'Log out of your account?', logoutYes: 'Log out', logoutNo: 'Cancel', noChats: 'No saved chats yet.', chatsLogin: 'Log in to see your earlier chats.', untitled: 'Chat',
+				chats: 'My chats', close: 'Close chat', noChats: 'No saved chats yet.', chatsLogin: 'Log in to see your earlier chats.', untitled: 'Chat',
 				short: 'Password must be at least 8 characters.', badProof: 'Current password or code is wrong.', useOld: 'Or use your current password'
 		}
 	};
@@ -106,10 +106,12 @@
 		nav.className += ' ba-chat__nav';
 		tools.append(nav);
 	}
-	var logoutBtn = icon(el('button', 'ba-chat__reset ba-chat__logout'), 'fa-right-from-bracket', t.logout);
-	logoutBtn.type = 'button';
-	logoutBtn.hidden = !cfg.user;
-	tools.append(chatsBtn, reset, logoutBtn);
+	var closeBtn = icon(el('button', 'ba-chat__reset ba-chat__close'), 'fa-xmark', t.close);
+	closeBtn.type = 'button';
+	tools.append(chatsBtn, reset);
+	if (!cfg.full) {
+		tools.append(closeBtn);
+	}
 	head.appendChild(tools);
 	var log = el('div', 'ba-chat__log');
 	var form = el('form', 'ba-chat__form');
@@ -622,7 +624,6 @@
 				cfg.nonce = data.nonce || cfg.nonce;
 				if (data.user) {
 					cfg.user = data.user;
-					logoutBtn.hidden = false;
 				}
 				box.remove();
 				bubble('system', kind === 'login' ? t.welcome + (data.name || '') + ' ✓' : t.changed);
@@ -749,33 +750,19 @@
 		}
 	});
 	chatsBtn.addEventListener('click', showChats);
-	// Ask first, inside the chat, then end the session and reload so cart and menus match.
-	logoutBtn.addEventListener('click', function () {
-		if (log.querySelector('.ba-chat__confirm')) {
+	// Close the panel and give focus back to the launcher button.
+	function closePanel() {
+		if (panel.hidden) {
 			return;
 		}
-		var box = el('div', 'ba-chat__msg ba-chat__msg--system ba-chat__confirm');
-		box.appendChild(el('div', '', t.logoutAsk));
-		var row = el('div', 'ba-chat__actions');
-		var yes = button(t.logoutYes, function () {
-			yes.disabled = true;
-			yes.textContent = '…';
-			accountPost('logout', {}).catch(function () {}).then(function () {
-				Object.keys(sessionStorage).forEach(function (k) {
-					if (k.indexOf('bookapp_') === 0) {
-						sessionStorage.removeItem(k);
-					}
-				});
-				window.location.reload();
-			});
-		});
-		var no = button(t.logoutNo, function () { box.remove(); });
-		yes.classList.add('ba-chat__btn--danger');
-		row.append(yes, no);
-		box.appendChild(row);
-		log.appendChild(box);
-		log.scrollTop = log.scrollHeight;
-		no.focus();
+		panel.hidden = true;
+		toggle.focus();
+	}
+	closeBtn.addEventListener('click', closePanel);
+	document.addEventListener('keydown', function (event) {
+		if (event.key === 'Escape' && !cfg.full) {
+			closePanel();
+		}
 	});
 	reset.addEventListener('click', function () {
 		history = [];

@@ -21,7 +21,7 @@ class BookApp_API_AI_Account {
 	}
 
 	public static function routes() {
-		foreach ( array( 'login', 'logout', 'otp', 'password' ) as $route ) {
+		foreach ( array( 'login', 'otp', 'password' ) as $route ) {
 			register_rest_route(
 				BOOKAPP_API_NS,
 				'/ai/account/' . $route,

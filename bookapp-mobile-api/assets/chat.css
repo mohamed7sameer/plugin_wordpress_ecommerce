@@ -25,10 +25,7 @@
 .ba-chat__tools { display: flex; align-items: center; gap: 8px; }
 .ba-chat .ba-chat__nav, .ba-chat .ba-chat__reset { display: inline-flex; align-items: center; min-height: 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font-size: 12px; font-weight: 700; line-height: 1.3; text-decoration: none; text-transform: none; cursor: pointer; transition: background-color .15s, color .15s, border-color .15s; }
 .ba-chat .ba-chat__icon { justify-content: center; width: 34px; height: 34px; padding: 0; font-size: 14px; }
-.ba-chat .ba-chat__logout:hover { background: #c0392b; border-color: #c0392b; }
-.ba-chat .ba-chat__logout[hidden] { display: none; }
-.ba-chat__confirm .ba-chat__actions { margin-top: 10px; }
-.ba-chat .ba-chat__btn--danger { background: #c0392b; color: #fff; }
+.ba-chat .ba-chat__close:hover { background: var(--ink); border-color: var(--ink); color: #fff; }
 .ba-chat .ba-chat__nav:hover, .ba-chat .ba-chat__reset:hover { background: var(--ink); border-color: var(--ink); color: #fff; }
 
 /* Conversation */
@@ -140,6 +137,8 @@
 .ba-chat--full .ba-chat__card > .ba-chat__actions .ba-chat__btn { flex: 1 1 0; }
 
 @media (max-width: 520px) {
+	.ba-chat:not(.ba-chat--full) .ba-chat__panel { position: fixed; inset: 0; width: auto; height: auto; border-radius: 0; }
+	.ba-chat:not(.ba-chat--full):has(.ba-chat__panel:not([hidden])) .ba-chat__toggle { display: none; }
 	.ba-chat--full .ba-chat__group:not(.ba-chat__group--one) { grid-template-columns: repeat(2, 1fr); gap: 12px; }
 	.ba-chat--full .ba-chat__msg { max-width: 92%; }
 }
