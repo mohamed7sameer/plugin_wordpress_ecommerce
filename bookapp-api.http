@@ -820,3 +820,13 @@ Content-Type: application/json
     { "role": "assistant", "content": "الكتاب المتاح هو ...", "product_ids": [] }
   ]
 }
+
+### AI chat - a specific title that is not in the store: "reply" must say it is unavailable (no wrong book, no cards)
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "عاوز اشتري كتاب فن الحرب",
+  "history": []
+}

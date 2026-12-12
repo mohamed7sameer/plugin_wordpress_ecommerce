@@ -203,6 +203,7 @@ class BookApp_API_AI_Chat {
 			. "- لما العميل يطلب كتبًا (مثلًا «هات لي 10 كتب») بعد كلام عن موضوع معين، اعتبر الموضوع نفسه مستمرًا ما لم يغيّره. نادِ search_books بـ queries: كلمات ومرادفات وأسماء كتب ومؤلفين مشهورين في الموضوع (حتى 8)، وlimit بالعدد المطلوب (حتى 10).\n"
 			. "- ما تذكرش أي عدد للكتب في ردك قبل ما تشوف نتيجة الأداة. العدد الحقيقي هو returned. لو returned أقل من المطلوب قل بصدق «لقيت N كتب في الموضوع ده» (N هو الرقم الفعلي)، ولو not_found فيه استعلامات فاضية جرّب بحث تاني واحد بمرادفات أو موضوع قريب قبل ما ترد. لا تناقض نفسك بين جملتين.\n"
 			. "- لو العميل سأل عن تفاصيل كتاب (عن إيه، كام صفحة، إمتى اتنشر) ووصف get_book ناقص أو فاضي، نادِ book_external_info، وقل للعميل إن المعلومات من مصدر خارجي. لو ما لقيتش، قل إن مفيش معلومات موثوقة، ولا تخترع.\n"
+			. "- لما العميل يطلب كتابًا محددًا باسمه (مثلًا «عاوز كتاب فن الحرب»)، نادِ search_books بـ title = اسم الكتاب فقط (من غير المؤلف) وquery للبحث. لو exact_match = false قل بوضوح «الكتاب ده مش متوفر حاليًا» ولا تعرض أي كتاب آخر على إنه هو ولا تعرض الشراء. تقدر تقترح كتبًا لنفس المؤلف كبدائل وتقول إنها بدائل. ممنوع تذكر عنوانًا أو سعرًا مش في نتيجة الأداة.\n"
 			. "- لا تضف للسلة أو المفضلة إلا لما العميل يطلب ذلك صراحة في رسالته.\n"
 			. "- الكروت بتظهر بس لو ناديت أداة في نفس الرد. كل ما العميل يطلب كتب (حتى لو اتعرضت قبل كده) نادِ الأداة من تاني، وما تردش بقايمة كتب من ذاكرة المحادثة.
 "
@@ -261,7 +262,11 @@ class BookApp_API_AI_Chat {
 						'type'        => 'integer',
 						'description' => 'How many books to return, 1-10. Default 6.',
 					),
-					'author_id'    => $id,
+					'title'        => array(
+							'type'        => 'string',
+							'description' => 'Set ONLY when the customer asks for one specific book by name: its title without the author (e.g. "فن الحرب"). Then only real title matches are returned and exact_match says whether the store has it.',
+						),
+						'author_id'    => $id,
 					'publisher_id' => $id,
 					'category_id'  => $id,
 					'brand_id'     => $id,
@@ -424,6 +429,26 @@ class BookApp_API_AI_Chat {
 	 * `limit` in-stock books. Reports what was really found so the reply cannot
 	 * promise more than the cards show.
 	 */
+	/**
+	 * Significant words of a title, Arabic-normalised, for matching a requested
+	 * title against store titles. Drops diacritics, "ال", and generic words.
+	 */
+	private static function title_tokens( $title ) {
+		$t = mb_strtolower( wp_strip_all_tags( (string) $title ) );
+		$t = preg_replace( '/[\x{064B}-\x{065F}\x{0640}]/u', '', $t );
+		$t = strtr( $t, array( 'أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ى' => 'ي', 'ة' => 'ه' ) );
+		$t = preg_replace( '/[^\p{L}\p{N}]+/u', ' ', $t );
+		$stop = array( 'كتاب', 'رواية', 'روايه', 'نسخة', 'نسخه', 'في', 'من', 'عن', 'و', 'the', 'a', 'of' );
+		$out  = array();
+		foreach ( preg_split( '/\s+/u', trim( $t ), -1, PREG_SPLIT_NO_EMPTY ) as $w ) {
+			$w = preg_replace( '/^(وال|بال|لل|ال)/u', '', $w );
+			if ( '' !== $w && ! in_array( $w, $stop, true ) ) {
+				$out[] = $w;
+			}
+		}
+		return array_values( array_unique( $out ) );
+	}
+
 	private static function search_books( array $args ) {
 		$limit   = max( 1, min( self::MAX_CARDS, empty( $args['limit'] ) ? 6 : absint( $args['limit'] ) ) );
 		$phrases = array();
@@ -505,12 +530,51 @@ class BookApp_API_AI_Chat {
 			}
 		}
 
+		// The customer named one specific book: show only real title matches.
+		// A near-miss (same word, different book) must never be sold as "found".
+		$wanted = isset( $args['title'] ) && is_string( $args['title'] ) ? sanitize_text_field( $args['title'] ) : '';
+		if ( '' !== $wanted ) {
+			$tokens  = self::title_tokens( $wanted );
+			$matched = array();
+			if ( $tokens ) {
+				foreach ( $ids as $id ) {
+					$have = self::title_tokens( get_the_title( $id ) );
+					if ( ! array_diff( $tokens, $have ) ) {
+						$matched[] = $id;
+					}
+				}
+			}
+			if ( ! $matched ) {
+				self::$cards = array();
+				return array(
+					'requested'   => $limit,
+					'returned'    => 0,
+					'exact_match' => false,
+					'books'       => array(),
+					'note'        => 'This exact title is NOT in the store. Say so plainly. Never present a different book as the one requested and never offer to buy it. If the author is known, you may call list_terms then search_books with author_id once to suggest other books by the same author, and label them as alternatives.',
+				);
+			}
+			if ( count( $matched ) < count( $ids ) ) {
+				self::$cards = array();
+				$books       = array();
+				foreach ( $matched as $id ) {
+					$product = self::product( $id );
+					if ( $product ) {
+						$books[] = self::show( $product );
+					}
+				}
+			}
+		}
+
 		$out = array(
 			'requested' => $limit,
 			'returned'  => count( $books ),
 			'total'     => count( $phrases ) > 1 ? count( $books ) : $total,
 			'books'     => $books,
 		);
+		if ( '' !== $wanted ) {
+			$out['exact_match'] = true;
+		}
 		if ( $empty ) {
 			$out['not_found'] = $empty;
 		}
