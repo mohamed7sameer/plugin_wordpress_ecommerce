@@ -241,12 +241,13 @@ class BookApp_API_AI_Account {
 	/** E-mail a login code. Looks the same from outside whether the account exists or not. */
 	private static function send_login_code( $login ) {
 		if ( ! self::within( 'lcsend' . self::ip(), 5, HOUR_IN_SECONDS ) ) {
-			return;
+			return false; // per device, so saying so reveals nothing about any account
 		}
 		$user = self::customer_by( $login );
 		if ( $user ) {
 			self::send_otp( $user, true );
 		}
+		return true;
 	}
 
 	/** Log in with the e-mailed code. @return array|false */
@@ -364,7 +365,10 @@ class BookApp_API_AI_Account {
 					self::flow_clear();
 					return null;
 				}
-				self::send_login_code( $v );
+				if ( ! self::send_login_code( $v ) ) {
+					self::flow_clear();
+					return self::out( 'طلبت أكواد كتير. استنى ساعة وجرّب تاني.' );
+				}
 				self::flow_start( 'login_code', array( 'user' => $v ) );
 				return self::out( 'لو في حساب بالبيانات دي، بعتنا لك كود على إيميلك. اكتب الكود هنا وهسجّل دخولك. (ولو عاوز رابط تغيّر منه كلمة المرور قول «ابعتلي رابط»).' );
 
@@ -379,7 +383,9 @@ class BookApp_API_AI_Account {
 					return self::out( 'لو في حساب بالبيانات دي، بعتنا لك رابط على إيميلك تختار منه كلمة مرور جديدة ✓' );
 				}
 				if ( preg_match( '/كود جديد|ابعت.{0,10}كود|مجاش|وصلش|new code|resend/iu', $msg ) && count( $words ) <= 5 ) {
-					self::send_login_code( isset( $st['user'] ) ? $st['user'] : '' );
+					if ( ! self::send_login_code( isset( $st['user'] ) ? $st['user'] : '' ) ) {
+						return self::out( 'طلبت أكواد كتير. استنى ساعة وجرّب تاني.' );
+					}
 					return self::out( 'بعتنا كود جديد لو الحساب موجود. اكتبه هنا.' );
 				}
 				self::flow_clear();
