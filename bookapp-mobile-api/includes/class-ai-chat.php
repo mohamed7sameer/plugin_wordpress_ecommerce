@@ -32,6 +32,36 @@ class BookApp_API_AI_Chat {
 		if ( '' === $message ) {
 			return BookApp_API_Helpers::error( 'bookapp_empty_message', 'Message is required.', 400 );
 		}
+		// Credentials typed into the chat are handled here and never reach the model or the saved history.
+		$pw_label   = '(?:password|passwd|pwd|pass|باسورد|الباسورد|بسورد|كلمة\s*(?:ال)?(?:مرور|سر))(?:\s+(?:جديد|الجديد|القديم|الحالي|الجديدة|الحالية|new|old))?';
+		$user_label = '(?:اسم\s*المستخدم|المستخدم|يوزر\s*نيم|يوزرنيم|يوزر|username|user\s*name|user|الايميل|الإيميل|ايميل|إيميل|e-?mail)';
+		if ( preg_match( '/' . $pw_label . '\s*(?:هي|هو|[:=：])\s*(\S+)/iu', $message, $pw ) ) {
+			$logged_in = is_user_logged_in();
+			$reply     = array(
+				'reply'    => '',
+				'products' => array(),
+				'actions'  => array(),
+				'links'    => array(),
+				'redact'   => true,
+			);
+			if ( ! $logged_in && preg_match( '/' . $user_label . '\s*(?:هو|هي|[:=：])\s*(\S+)/iu', $message, $who ) ) {
+				$done = BookApp_API_AI_Account::attempt( $who[1], $pw[1] );
+				if ( is_wp_error( $done ) ) {
+					$reply['reply']   = 'مقدرتش أسجّل دخولك: ' . ( 'bookapp_too_many' === $done->get_error_code() ? 'محاولات كتير، استنى شوية وجرّب تاني.' : 'اليوزر أو كلمة المرور غلط.' );
+					$reply['actions'] = array( array( 'type' => 'login_form' ) );
+				} else {
+					$reply['reply'] = 'أهلًا بيك ' . $done['name'] . '، اتسجّل دخولك ✓ ومسحت رسالتك علشان أمانك.';
+					$reply['login'] = $done;
+				}
+			} elseif ( $logged_in ) {
+				$reply['reply']   = 'مينفعش تكتب كلمة المرور في الشات، ومسحت رسالتك. لتغيير كلمة المرور استخدم النموذج.';
+				$reply['actions'] = array( array( 'type' => 'password_form' ) );
+			} else {
+				$reply['reply']   = 'اكتب اليوزر والباسورد مع بعض (اسم المستخدم: ... والباسورد: ...) أو استخدم النموذج تحت. مسحت رسالتك علشان أمانك.';
+				$reply['actions'] = array( array( 'type' => 'login_form' ) );
+			}
+			return $reply;
+		}
 		if ( ! self::within_rate_limit() ) {
 			return BookApp_API_Helpers::error( 'bookapp_chat_rate_limit', 'Too many messages. Try again in a few minutes.', 429 );
 		}

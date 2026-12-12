@@ -17,6 +17,8 @@
 				email: 'الإيميل أو اسم المستخدم', pass: 'كلمة المرور', login: 'تسجيل الدخول', welcome: 'أهلًا بيك ',
 				badLogin: 'الإيميل أو كلمة المرور غلط.', tooMany: 'محاولات كتير، استنى شوية وجرّب تاني.', oldPass: 'كلمة المرور الحالية', newPass: 'كلمة المرور الجديدة (8 أحرف على الأقل)',
 				useCode: 'أو ابعتلي كود على الإيميل', code: 'الكود اللي وصلك', codeSent: 'بعتنا الكود على إيميلك.', change: 'غيّر كلمة المرور', changed: 'كلمة المرور اتغيّرت ✓',
+				hidden: '••• (اتمسحت رسالة فيها بيانات دخول)',
+				hidden: '••• (اتمسحت رسالة فيها بيانات دخول)',
 				chats: 'محادثاتي', logout: 'تسجيل الخروج', logoutAsk: 'تسجيل الخروج من حسابك؟', logoutYes: 'خروج', logoutNo: 'إلغاء', noChats: 'مفيش محادثات محفوظة لسه.', chatsLogin: 'سجّل دخولك علشان تشوف محادثاتك القديمة.', untitled: 'محادثة',
 				short: 'كلمة المرور لازم 8 أحرف على الأقل.', badProof: 'كلمة المرور الحالية أو الكود غلط.', useOld: 'أو استخدم كلمة المرور الحالية'
 		},
@@ -31,6 +33,8 @@
 				email: 'E-mail or username', pass: 'Password', login: 'Log in', welcome: 'Welcome ',
 				badLogin: 'Wrong e-mail or password.', tooMany: 'Too many attempts. Wait a little.', oldPass: 'Current password', newPass: 'New password (8+ characters)',
 				useCode: 'Or e-mail me a code', code: 'Code from your e-mail', codeSent: 'We sent the code to your e-mail.', change: 'Change password', changed: 'Password changed ✓',
+				hidden: '••• (message with login details removed)',
+				hidden: '••• (message with login details removed)',
 				chats: 'My chats', logout: 'Log out', logoutAsk: 'Log out of your account?', logoutYes: 'Log out', logoutNo: 'Cancel', noChats: 'No saved chats yet.', chatsLogin: 'Log in to see your earlier chats.', untitled: 'Chat',
 				short: 'Password must be at least 8 characters.', badProof: 'Current password or code is wrong.', useOld: 'Or use your current password'
 		}
@@ -683,7 +687,7 @@
 		input.value = '';
 		grow();
 		send.disabled = true;
-		bubble('user', text);
+		var mine = bubble('user', text);
 		var wait = typing();
 
 		fetch(cfg.chat, {
@@ -704,7 +708,20 @@
 				wait.classList.remove('is-typing');
 					fill(wait, data.reply, data.links);
 				cards(data.products);
-				history.push({ role: 'user', content: text });
+				if (data.redact) {
+						mine.textContent = t.hidden;
+						text = t.hidden;
+					}
+					if (data.redact) {
+						mine.textContent = t.hidden;
+						text = t.hidden;
+					}
+					if (data.login) {
+						cfg.nonce = data.login.nonce;
+						cfg.user = data.login.user;
+						refreshCart();
+					}
+					history.push({ role: 'user', content: text });
 				history.push({ role: 'assistant', content: data.reply, products: data.products, links: data.links });
 				save();
 				return (data.actions || []).reduce(function (chain, action) {

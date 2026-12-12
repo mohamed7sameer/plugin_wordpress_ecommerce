@@ -72,36 +72,35 @@ class BookApp_API_AI_Account {
 		return BookApp_API_Helpers::json_params( $request );
 	}
 
-	public static function login( WP_REST_Request $request ) {
-		$p        = self::params( $request );
-		$login    = isset( $p['login'] ) && is_string( $p['login'] ) ? trim( $p['login'] ) : '';
-		$password = isset( $p['password'] ) && is_string( $p['password'] ) ? $p['password'] : '';
-		if ( '' === $login || '' === $password ) {
+	/** Check the credentials and start the session. @return array|WP_Error { nonce, user, name } */
+	public static function attempt( $login, $password ) {
+		$login = trim( (string) $login );
+		if ( '' === $login || '' === (string) $password ) {
 			return BookApp_API_Helpers::error( 'bookapp_login_invalid', 'Wrong e-mail or password.', 401 );
 		}
 		if ( ! self::within( 'ip' . self::ip(), 10 ) || ! self::within( 'login' . strtolower( $login ), 5 ) ) {
 			return BookApp_API_Helpers::error( 'bookapp_too_many', 'Too many attempts.', 429 );
 		}
-		$user = wp_authenticate( $login, $password );
+		$user = wp_authenticate( $login, (string) $password );
 		if ( is_wp_error( $user ) || ! self::is_customer( $user ) ) {
 			return BookApp_API_Helpers::error( 'bookapp_login_invalid', 'Wrong e-mail or password.', 401 );
 		}
 		$nonce = self::start_session( $user );
 		do_action( 'wp_login', $user->user_login, $user );
-		return rest_ensure_response(
-			array(
-				'nonce' => $nonce,
-				'user'  => $user->ID,
-				'name'  => $user->display_name,
-			)
+		return array(
+			'nonce' => $nonce,
+			'user'  => $user->ID,
+			'name'  => $user->display_name,
 		);
 	}
 
-	/** End the browser session (cookies) and drop the cart link to the customer. */
-	public static function logout() {
-		wp_logout();
-		wp_set_current_user( 0 );
-		return rest_ensure_response( array( 'ok' => true ) );
+	public static function login( WP_REST_Request $request ) {
+		$p      = self::params( $request );
+		$result = self::attempt(
+			isset( $p['login'] ) && is_string( $p['login'] ) ? $p['login'] : '',
+			isset( $p['password'] ) && is_string( $p['password'] ) ? $p['password'] : ''
+		);
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}
 
 	/** E-mail a 6-digit code to the logged-in customer. */
