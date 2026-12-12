@@ -26,6 +26,8 @@ class BookApp_API_Chat_Widget {
 		}
 		$product = wc_get_product( absint( $_GET['bookapp_buy'] ) ); // phpcs:ignore WordPress.Security.NonceVerification
 		if ( $product && $product->is_type( 'simple' ) && $product->is_purchasable() ) {
+			// Buy now ignores whatever was already in the cart.
+			WC()->cart->empty_cart();
 			WC()->cart->add_to_cart( $product->get_id() );
 			wc_clear_notices();
 			wp_safe_redirect( wc_get_checkout_url() );
