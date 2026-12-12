@@ -179,7 +179,8 @@
 				self.disabled = true;
 				addToCart({ product_id: p.id, quantity: 1 }).then(function () { self.disabled = false; });
 			}));
-			var buy = link(p.buy_url, t.buy);
+			// Cards saved in this tab before v1.12.7 carry the old add-to-cart link: rebuild it.
+			var buy = link(cfg.home + '?bookapp_buy=' + p.id, t.buy);
 			buy.className = 'ba-chat__btn ba-chat__btn--main';
 			row.appendChild(button(t.wish, function () { addToWishlist(p, this); }));
 			row.appendChild(buy);
