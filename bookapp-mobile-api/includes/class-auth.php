@@ -9,6 +9,22 @@ class BookApp_API_Auth {
 	public static function init() {
 		add_filter( 'determine_current_user', array( __CLASS__, 'determine_user' ), 20 );
 		add_filter( 'rest_authentication_errors', array( __CLASS__, 'maybe_auth_error' ), 20 );
+		add_action( 'after_password_reset', array( __CLASS__, 'revoke_user_tokens' ) );
+		add_action( 'profile_update', array( __CLASS__, 'revoke_on_password_change' ), 10, 2 );
+	}
+
+	/** Tokens issued before this moment stop working. */
+	public static function revoke_user_tokens( $user ) {
+		$user_id = $user instanceof WP_User ? $user->ID : (int) $user;
+		update_user_meta( $user_id, 'bookapp_tokens_valid_after', time() );
+	}
+
+	// Not hooked to wp_set_password: core also calls it to rehash at login.
+	public static function revoke_on_password_change( $user_id, $old_user ) {
+		$user = get_userdata( $user_id );
+		if ( $user && $old_user->user_pass !== $user->user_pass ) {
+			self::revoke_user_tokens( $user_id );
+		}
 	}
 
 	public static function bearer_token() {
@@ -86,6 +102,10 @@ class BookApp_API_Auth {
 		}
 		if ( empty( $payload['user_id'] ) && ! empty( $payload['data']['user']['id'] ) ) {
 			$payload['user_id'] = (int) $payload['data']['user']['id'];
+		}
+		$valid_after = empty( $payload['user_id'] ) ? 0 : (int) get_user_meta( (int) $payload['user_id'], 'bookapp_tokens_valid_after', true );
+		if ( $valid_after && ( empty( $payload['iat'] ) || (int) $payload['iat'] < $valid_after ) ) {
+			return null;
 		}
 		return $payload;
 	}

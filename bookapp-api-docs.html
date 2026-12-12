@@ -318,7 +318,7 @@ Content-Type: application/json
   "message": "Login required.",
   "data": { "status": 401 }
 }</pre>
-      <p style="color:var(--muted);font-size:14px;margin:8px 0 0">أكواد شائعة: <code>bookapp_auth_required</code> 401 — <code>bookapp_invalid_credentials</code> 403 — <code>bookapp_site_locked</code> 403 (البلاجن اتنسخت على دومين تاني) — <code>bookapp_missing_fields</code> 400 — <code>bookapp_email_exists</code> / <code>bookapp_order_not_cancellable</code> 409 — <code>bookapp_page_missing</code> / <code>bookapp_product_missing</code> / <code>bookapp_order_missing</code> / <code>bookapp_country_missing</code> 404.</p>
+      <p style="color:var(--muted);font-size:14px;margin:8px 0 0">أكواد شائعة: <code>bookapp_auth_required</code> 401 — <code>bookapp_invalid_credentials</code> 403 — <code>bookapp_too_many_attempts</code> 429 (10 محاولات دخول فاشلة، الانتظار 15 دقيقة) — <code>bookapp_weak_password</code> 400 (أقل من 6 حروف: تسجيل / تغيير / استرجاع) — <code>bookapp_invalid_token</code> 401 (توكن ملغي أو منتهي → سجّل خروج) — <code>bookapp_site_locked</code> 403 (البلاجن اتنسخت على دومين تاني) — <code>bookapp_missing_fields</code> 400 — <code>bookapp_email_exists</code> / <code>bookapp_order_not_cancellable</code> 409 — <code>bookapp_page_missing</code> / <code>bookapp_product_missing</code> / <code>bookapp_order_missing</code> / <code>bookapp_country_missing</code> 404.</p>
     </section>
 
     <section id="app" data-group="bookapp">
@@ -1117,7 +1117,12 @@ Authorization: Bearer &lt;jwt&gt;</pre>
           <pre>{ "current_password": "old", "new_password": "new-secret" }</pre>
           <p class="ex-label res">Response 200</p>
           <pre>{ "ok": true, "token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..." }</pre>
-          <p>خزن التوكن الجديد — الباسورد اتغيّر.</p>
+          <p>خزن التوكن الجديد فوراً — الباسورد اتغيّر والتوكن القديم بقى يرجّع <code>401 bookapp_invalid_token</code>. تغيير الباسورد من الموقع أو استرجاعه بيلغي التوكنات على كل الأجهزة.</p>
+          <p class="ex-label res">Errors</p>
+          <ul>
+            <li><code>403 bookapp_bad_password</code> — الباسورد الحالي غلط</li>
+            <li><code>400 bookapp_weak_password</code> — الجديد أقل من 6 حروف</li>
+          </ul>
         </div>
       </article>
 
@@ -1259,6 +1264,7 @@ X-BookApp-Platform: android
             <li><code>401 bookapp_auth_required</code> — من غير JWT</li>
             <li><code>400 bookapp_invalid_fcm_token</code> — توكن فاضي أو قصير</li>
           </ul>
+          <p>التوكن مرتبط بحساب واحد: تسجيله لحساب بيشيله تلقائياً من أي حساب تاني كان عليه على نفس الجهاز.</p>
         </div>
       </article>
 

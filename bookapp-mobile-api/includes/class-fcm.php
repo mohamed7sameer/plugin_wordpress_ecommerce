@@ -288,7 +288,33 @@ class BookApp_API_FCM {
 			$list = array_slice( $list, -20 );
 		}
 		update_user_meta( (int) $user_id, self::TOKENS_META, array_values( $list ) );
+		self::detach_from_other_users( $user_id, $token );
 		return self::get_user_tokens( $user_id );
+	}
+
+	/**
+	 * A token belongs to one device, so only the account signed in on it now keeps it.
+	 * Without this, a user who logged out without unregistering keeps getting the
+	 * next user's notifications.
+	 */
+	private static function detach_from_other_users( $user_id, $token ) {
+		$q = new WP_User_Query(
+			array(
+				'meta_query' => array(
+					array(
+						'key'     => self::TOKENS_META,
+						'value'   => $token,
+						'compare' => 'LIKE',
+					),
+				),
+				'exclude'    => array( (int) $user_id ),
+				'fields'     => 'ID',
+				'number'     => 50,
+			)
+		);
+		foreach ( (array) $q->get_results() as $uid ) {
+			self::unregister_token( (int) $uid, $token );
+		}
 	}
 
 	public static function unregister_token( $user_id, $token ) {

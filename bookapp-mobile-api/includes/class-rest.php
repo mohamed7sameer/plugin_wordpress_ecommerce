@@ -369,6 +369,30 @@ class BookApp_API_REST {
 		);
 	}
 
+	const MIN_PASSWORD = 6;
+	const MAX_ATTEMPTS = 10;
+
+	private static function weak_password() {
+		return BookApp_API_Helpers::error( 'bookapp_weak_password', 'Password is too short.', 400 );
+	}
+
+	/** Failed attempts are counted per IP and account, and expire after 15 minutes. */
+	private static function attempts_key( $action, $id ) {
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '';
+		return 'bookapp_try_' . md5( $action . '|' . $ip . '|' . strtolower( $id ) );
+	}
+
+	private static function too_many_attempts( $key ) {
+		if ( (int) get_transient( $key ) < self::MAX_ATTEMPTS ) {
+			return null;
+		}
+		return BookApp_API_Helpers::error( 'bookapp_too_many_attempts', 'Too many attempts. Try again in 15 minutes.', 429 );
+	}
+
+	private static function count_failure( $key ) {
+		set_transient( $key, (int) get_transient( $key ) + 1, 15 * MINUTE_IN_SECONDS );
+	}
+
 	public static function login( WP_REST_Request $request ) {
 		$p        = BookApp_API_Helpers::json_params( $request );
 		$username = isset( $p['username'] ) ? sanitize_text_field( $p['username'] ) : '';
@@ -376,10 +400,17 @@ class BookApp_API_REST {
 		if ( ! $username || ! $password ) {
 			return BookApp_API_Helpers::error( 'bookapp_missing_fields', 'Username and password are required.', 400 );
 		}
+		$key     = self::attempts_key( 'login', $username );
+		$blocked = self::too_many_attempts( $key );
+		if ( $blocked ) {
+			return $blocked;
+		}
 		$user = wp_authenticate( $username, $password );
 		if ( is_wp_error( $user ) ) {
+			self::count_failure( $key );
 			return BookApp_API_Helpers::error( 'bookapp_invalid_credentials', 'Invalid username or password.', 403 );
 		}
+		delete_transient( $key );
 		wp_set_current_user( $user->ID );
 		$guest = BookApp_API_Guest::current_key( $request, false );
 		if ( $guest ) {
@@ -404,6 +435,9 @@ class BookApp_API_REST {
 		$phone = isset( $p['phone'] ) ? sanitize_text_field( $p['phone'] ) : '';
 		if ( ! $email || ! $pass ) {
 			return BookApp_API_Helpers::error( 'bookapp_missing_fields', 'Email and password are required.', 400 );
+		}
+		if ( strlen( $pass ) < self::MIN_PASSWORD ) {
+			return self::weak_password();
 		}
 		if ( email_exists( $email ) ) {
 			return BookApp_API_Helpers::error( 'bookapp_email_exists', 'Email already registered.', 409 );
@@ -454,8 +488,8 @@ class BookApp_API_REST {
 		if ( is_wp_error( $user ) ) {
 			return BookApp_API_Helpers::error( 'bookapp_invalid_reset', 'Invalid or expired reset key.', 400 );
 		}
-		if ( strlen( $password ) < 6 ) {
-			return BookApp_API_Helpers::error( 'bookapp_weak_password', 'Password is too short.', 400 );
+		if ( strlen( $password ) < self::MIN_PASSWORD ) {
+			return self::weak_password();
 		}
 		reset_password( $user, $password );
 		return rest_ensure_response( array( 'ok' => true ) );
@@ -497,7 +531,11 @@ class BookApp_API_REST {
 		if ( ! wp_check_password( $current, $user->user_pass, $user->ID ) ) {
 			return BookApp_API_Helpers::error( 'bookapp_bad_password', 'Current password is wrong.', 403 );
 		}
+		if ( strlen( $new ) < self::MIN_PASSWORD ) {
+			return self::weak_password();
+		}
 		wp_set_password( $new, $user->ID );
+		BookApp_API_Auth::revoke_user_tokens( $user->ID );
 		wp_set_current_user( $user->ID );
 		$token = BookApp_API_Auth::issue_token( $user->ID );
 		return rest_ensure_response( array( 'ok' => true, 'token' => $token['token'] ) );

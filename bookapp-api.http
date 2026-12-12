@@ -195,6 +195,9 @@ Authorization: Bearer {{token}}
 }
 
 ### Change password
+# Returns a new token: save it, the old one gets 401 bookapp_invalid_token.
+# Errors: 403 bookapp_bad_password, 400 bookapp_weak_password (< 6 chars).
+# Login: 429 bookapp_too_many_attempts after 10 failed tries (15 min).
 PUT {{bookapp}}/me/password
 Content-Type: application/json
 Accept: application/json
