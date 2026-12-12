@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BookApp — تحديث الموبايل: أمان الدخول وتوكن الإشعارات</title>
+  <style>
+    :root { --bg:#f4f6f8; --card:#fff; --ink:#122033; --muted:#5b6b7c; --line:#e4e9ef; --blue:#2D5A27; --shadow:0 10px 30px rgba(18,32,51,.06); }
+    * { box-sizing: border-box; }
+    body { margin:0; font:16px/1.7 "Segoe UI",Tahoma,Arial,sans-serif; color:var(--ink); background:var(--bg); }
+    header { background:#2D5A27; color:#fff; padding:28px 20px 22px; }
+    header .wrap, main { max-width:920px; margin:0 auto; }
+    header h1 { margin:0 0 6px; font-size:24px; }
+    header p { margin:0; color:#d7ead4; }
+    .badge { display:inline-block; margin-top:12px; background:#1e3f1b; color:#e7f6e4; padding:6px 10px; border-radius:8px; font-family:Consolas,monospace; font-size:13px; direction:ltr; }
+    main { padding:20px; }
+    section { margin:0 0 28px; }
+    h2 { margin:0 0 10px; font-size:20px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; margin:12px 0; padding:14px; box-shadow:var(--shadow); }
+    table { width:100%; border-collapse:collapse; margin:8px 0 12px; }
+    th, td { border-bottom:1px solid var(--line); padding:8px; text-align:right; vertical-align:top; }
+    th { color:var(--muted); font-weight:600; font-size:13px; }
+    pre, code { font-family:Consolas,monospace; direction:ltr; text-align:left; }
+    code { background:#eef2f6; padding:1px 5px; border-radius:4px; font-size:13px; }
+    pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:10px; overflow:auto; font-size:13px; }
+    .note { background:#fffbeb; border:1px solid #fde68a; padding:12px 14px; border-radius:10px; margin:12px 0; }
+    .ok { background:#ecfdf3; border:1px solid #bbf7d0; padding:12px 14px; border-radius:10px; margin:12px 0; }
+    ul { padding-right:20px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>تحديث للموبايل ديف: أمان الدخول وتوكن الإشعارات</h1>
+      <p>من: الباك اند — إلى: تيم الموبايل — منشور وشغال على books.ay7aaga.com</p>
+      <span class="badge">bookapp-mobile-api 1.20.0</span>
+    </div>
+  </header>
+  <main>
+    <section>
+      <h2>المطلوب منكم</h2>
+      <div class="card">
+        <ol>
+          <li><strong>تغيير كلمة المرور:</strong> <code>PUT /me/password</code> بيرجّع <code>token</code> جديد. احفظوه مكان القديم فوراً، لأن القديم بقى بيرجع <code>401</code>. (لو الشاشة دي مش موجودة في التطبيق دلوقتي، خدوا الملاحظة دي في الاعتبار لما تتضاف.)</li>
+          <li><strong>انتهاء الجلسة:</strong> الـ interceptor عندكم بيتعامل مع <code>*_invalid_token</code> صح، وكود <code>bookapp_invalid_token</code> مطابق له. مفيش تغيير مطلوب، بس اعرفوا إن الجلسة دلوقتي ممكن تنتهي من الباك اند (تغيير كلمة المرور من الموقع أو استرجاعها بيطلّع المستخدم من كل الأجهزة). اعرضوا "الجلسة انتهت، سجّل دخول تاني".</li>
+          <li><strong>توكن الإشعارات (FCM):</strong> اللي بتعملوه حالياً صح (تسجيل عند فتح التطبيق وبعد الدخول وعند <code>onTokenRefresh</code>، و<code>DELETE /devices/fcm</code> قبل مسح التوكن عند الخروج). الجديد إن التوكن بقى مرتبط بحساب واحد: تسجيله لحساب بيشيله من أي حساب تاني على نفس الجهاز.</li>
+          <li><strong>رسائل الأخطاء الجديدة:</strong> اعرضوا نص مناسب بالعربي والإنجليزي بدل رسالة السيرفر الإنجليزي.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section>
+      <h2>أكواد الأخطاء الجديدة</h2>
+      <table>
+        <tr><th>الكود</th><th>الحالة</th><th>المعنى</th></tr>
+        <tr><td><code>bookapp_weak_password</code></td><td>400</td><td>كلمة المرور أقل من 6 حروف (التسجيل، تغيير كلمة المرور، الاسترجاع)</td></tr>
+        <tr><td><code>bookapp_too_many_attempts</code></td><td>429</td><td>10 محاولات فاشلة في <code>auth/login</code>، الانتظار 15 دقيقة</td></tr>
+      </table>
+      <pre>{ "code": "bookapp_too_many_attempts", "message": "Too many attempts. Try again in 15 minutes.", "data": { "status": 429 } }</pre>
+      <div class="note">الـ 429 بيرجع على <code>auth/login</code> بس، ولازم متتعاملش كخروج من الجلسة.</div>
+    </section>
+
+    <section>
+      <h2>للعلم</h2>
+      <div class="ok">
+        <ul>
+          <li>المستخدمين اللي داخلين دلوقتي توكناتهم شغالة ومش هيتسجّل خروجهم بسبب التحديث ده.</li>
+          <li>الحد الأدنى 6 حروف بيتطبق على التسجيل وتغيير كلمة المرور فقط؛ اللي كلمة مرورهم أقصر يقدروا يدخلوا عادي.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>اللي اتجرب</h2>
+      <p>اتجرب على الموقع: كلمة المرور القصيرة (تسجيل وتغيير)، إلغاء التوكن القديم بعد تغيير كلمة المرور وشغل الجديد، وحد المحاولات (429 عند المحاولة 11). <strong>ما اتجربش</strong> نقل توكن الإشعارات بين حسابين على جهاز حقيقي، فبلغونا بأي مشكلة.</p>
+    </section>
+  </main>
+</body>
+</html>
