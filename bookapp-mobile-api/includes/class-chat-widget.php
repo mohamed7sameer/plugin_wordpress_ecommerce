@@ -64,7 +64,7 @@ class BookApp_API_Chat_Widget {
 		if ( is_user_logged_in() || BookApp_API_AI_Settings::has_link_flag() ) {
 			do_action( 'litespeed_control_set_private', 'bookapp chat' );
 		}
-		wp_enqueue_style( 'bookapp-chat-fa', 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/solid.min.css', array(), '6.5.2' );
+		wp_enqueue_style( 'bookapp-chat-fa', 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css', array(), '6.5.2' );
 		wp_enqueue_style( 'bookapp-chat', BOOKAPP_API_URL . 'assets/chat.css', array(), filemtime( BOOKAPP_API_DIR . 'assets/chat.css' ) );
 		wp_enqueue_script( 'bookapp-chat', BOOKAPP_API_URL . 'assets/chat.js', array(), filemtime( BOOKAPP_API_DIR . 'assets/chat.js' ), true );
 		wp_localize_script( 'bookapp-chat', 'BookAppChat', self::config() );
