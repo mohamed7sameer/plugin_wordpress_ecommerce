@@ -106,8 +106,32 @@
 		return node;
 	}
 
-	function bubble(role, text) {
-		var node = el('div', 'ba-chat__msg ba-chat__msg--' + role, text);
+	// Plain text with the server's trusted links (author names...) turned into anchors.
+	function fill(node, text, links) {
+		var parts = [text];
+		(links || []).forEach(function (l) {
+			parts = parts.reduce(function (acc, part) {
+				if (typeof part !== 'string') {
+					return acc.concat(part);
+				}
+				var bits = part.split(l.text);
+				bits.forEach(function (bit, i) {
+					if (i) {
+						acc.push(link(l.url, l.text));
+					}
+					acc.push(bit);
+				});
+				return acc;
+			}, []);
+		});
+		parts.forEach(function (part) {
+			node.append(part);
+		});
+	}
+
+	function bubble(role, text, links) {
+		var node = el('div', 'ba-chat__msg ba-chat__msg--' + role);
+		fill(node, text, links);
 		log.appendChild(node);
 		log.scrollTop = log.scrollHeight;
 		return node;
@@ -323,7 +347,7 @@
 			log.appendChild(chips);
 		}
 		history.forEach(function (m) {
-			bubble(m.role, m.content);
+			bubble(m.role, m.content, m.links);
 			cards(m.products);
 		});
 	}
@@ -481,10 +505,10 @@
 			})
 			.then(function (data) {
 				wait.classList.remove('is-typing');
-					wait.textContent = data.reply;
+					fill(wait, data.reply, data.links);
 				cards(data.products);
 				history.push({ role: 'user', content: text });
-				history.push({ role: 'assistant', content: data.reply, products: data.products });
+				history.push({ role: 'assistant', content: data.reply, products: data.products, links: data.links });
 				save();
 				return (data.actions || []).reduce(function (chain, action) {
 					return action.type === 'add_to_cart' ? chain.then(function () { return addToCart(action); }) : chain;

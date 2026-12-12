@@ -20,6 +20,7 @@ class BookApp_API_AI_Chat {
 
 	private static $cards   = array();
 	private static $actions = array();
+	private static $links   = array();
 
 	public static function is_ready() {
 		return '' !== BookApp_API_AI_Settings::provider()['key'] && BookApp_API_Algolia::is_ready();
@@ -37,6 +38,7 @@ class BookApp_API_AI_Chat {
 
 		self::$cards   = array();
 		self::$actions = array();
+		self::$links   = array();
 
 		$messages   = array_merge(
 			array(
@@ -70,6 +72,7 @@ class BookApp_API_AI_Chat {
 					'reply'    => $text,
 					'products' => array_values( array_slice( self::$cards, 0, self::MAX_CARDS, true ) ),
 					'actions'  => self::$actions,
+					'links'    => self::mentioned_links( $text ),
 				);
 			}
 
@@ -127,6 +130,23 @@ class BookApp_API_AI_Chat {
 				self::show( $product );
 			}
 		}
+	}
+
+	/**
+	 * Store links for the author / publisher / category names the reply mentions.
+	 * Only terms the list_terms tool returned qualify, so the model cannot invent a link.
+	 */
+	private static function mentioned_links( $text ) {
+		$out = array();
+		foreach ( self::$links as $name => $url ) {
+			if ( false !== mb_strpos( $text, $name ) ) {
+				$out[] = array(
+					'text' => $name,
+					'url'  => $url,
+				);
+			}
+		}
+		return $out;
 	}
 
 	/** Links live on the cards: drop any the model writes, as it can invent them. */

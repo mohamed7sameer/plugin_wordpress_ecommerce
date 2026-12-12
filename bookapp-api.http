@@ -788,6 +788,16 @@ Content-Type: application/json
 }
 
 ### Website full-screen chat page (browser, logged-in tester only): https://books.ay7aaga.com/ai-chat/
+### AI chat - author names come back in "links" ([{text, url}]) to link inside "reply"
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "اعرض لي اشهر 5 مؤلفين",
+  "history": []
+}
+
 ### AI chat - most popular book (sales + wishlist)
 POST {{bookapp}}/ai/chat
 Authorization: Bearer {{aiToken}}
