@@ -1,25 +1,26 @@
 @import url("https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap");
 
 /* BookApp chat — shared tokens */
-.ba-chat { --ink: #14122b; --muted: #6b6f8a; --line: rgba(99,102,241,.14); --acc1: #6366f1; --acc2: #a855f7; --acc3: #ec4899; --grad: linear-gradient(135deg, var(--acc1), var(--acc2) 55%, var(--acc3)); --glass: rgba(255,255,255,.78); --shadow: 0 10px 30px -12px rgba(76,29,149,.35); }
+.ba-chat { --ink: #0b2a3d; --muted: #5f7686; --line: rgba(0,102,157,.16); --acc1: #00669d; --acc2: #11aaff; --acc3: #11aaff; --grad: linear-gradient(135deg, #00669d, #11aaff); --glass: rgba(255,255,255,.78); --shadow: 0 10px 30px -12px rgba(0,70,110,.35); }
 .ba-chat.ba-chat[dir="ltr"] { text-align: left; }
 .ba-chat { position: fixed; left: 16px; bottom: 90px; z-index: 100000; font-family: "Tajawal", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; font-size: 14px; line-height: 1.65; color: var(--ink); text-align: right; }
 .ba-chat *, .ba-chat *::before, .ba-chat *::after { box-sizing: border-box; }
 .ba-chat button, .ba-chat input { font-family: inherit; }
 
 /* Floating launcher */
-.ba-chat .ba-chat__toggle { display: grid; place-items: center; width: 58px; height: 58px; min-height: 0; margin: 0; border-radius: 50%; border: 0; background: var(--grad); color: #fff; font-size: 24px; line-height: 1; padding: 0; text-transform: none; box-shadow: 0 12px 28px -8px rgba(124,58,237,.65); cursor: pointer; transition: transform .2s; }
-.ba-chat .ba-chat__toggle svg { width: 26px; height: 26px; display: block; fill: currentColor; }
+.ba-chat .ba-chat__toggle { display: grid; place-items: center; width: 62px; height: 62px; min-height: 0; margin: 0; border-radius: 18px; border: 0; background: transparent; color: #fff; font-size: 24px; line-height: 1; padding: 0; text-transform: none; box-shadow: 0 12px 28px -8px rgba(0,102,157,.65); cursor: pointer; transition: transform .2s; }
+.ba-chat .ba-chat__toggle img { width: 100%; height: 100%; display: block; border-radius: 16px; }
 .ba-chat .ba-chat__toggle:hover { transform: translateY(-2px) scale(1.06); }
 
 /* Panel */
-.ba-chat__panel { position: absolute; left: 0; bottom: 70px; width: min(380px, calc(100vw - 32px)); height: min(560px, calc(100vh - 200px)); display: flex; flex-direction: column; background: #fbfbff; border-radius: 22px; box-shadow: 0 24px 60px -16px rgba(30,27,75,.45), 0 0 0 1px var(--line); overflow: hidden; }
+.ba-chat__panel { position: absolute; left: 0; bottom: 70px; width: min(380px, calc(100vw - 32px)); height: min(560px, calc(100vh - 200px)); display: flex; flex-direction: column; background: #f8fcff; border-radius: 22px; box-shadow: 0 24px 60px -16px rgba(0,40,65,.45), 0 0 0 1px var(--line); overflow: hidden; }
 .ba-chat__panel[hidden] { display: none; }
 
 /* Header */
 .ba-chat__head { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); color: var(--ink); font-weight: 800; }
 .ba-chat__brand { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; }
-.ba-chat__avatar { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--grad); color: #fff; font-size: 17px; box-shadow: 0 6px 16px -4px rgba(168,85,247,.6); }
+.ba-chat__avatar { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: transparent; box-shadow: 0 6px 16px -4px rgba(0,102,157,.6); }
+.ba-chat__avatar img { width: 100%; height: 100%; display: block; border-radius: 12px; }
 .ba-chat__avatar::after { content: ""; position: absolute; bottom: -2px; inset-inline-end: -2px; width: 11px; height: 11px; border-radius: 50%; background: #22c55e; border: 2px solid #fff; }
 .ba-chat__tools { display: flex; align-items: center; gap: 8px; }
 .ba-chat .ba-chat__nav, .ba-chat .ba-chat__reset { display: inline-flex; align-items: center; min-height: 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font-size: 12px; font-weight: 700; line-height: 1.3; text-decoration: none; text-transform: none; cursor: pointer; transition: background-color .15s, color .15s, border-color .15s; }
@@ -28,10 +29,10 @@
 /* Conversation */
 .ba-chat__log { flex: 1; overflow-y: auto; padding: 16px 14px 0; scroll-behavior: smooth; }
 .ba-chat__log::after { content: ""; display: block; height: 14px; }
-.ba-chat__msg { width: fit-content; max-width: 86%; margin-bottom: 12px; padding: 10px 15px; border-radius: 18px; white-space: pre-line; overflow-wrap: anywhere; background: #fff; box-shadow: 0 1px 2px rgba(20,18,43,.05), 0 0 0 1px var(--line); animation: ba-pop .28s cubic-bezier(.2,.9,.3,1.2) both; }
-.ba-chat__msg--user { margin-inline-start: auto; background: var(--grad); color: #fff; border-end-end-radius: 6px; box-shadow: 0 8px 20px -8px rgba(168,85,247,.7); }
+.ba-chat__msg { width: fit-content; max-width: 86%; margin-bottom: 12px; padding: 10px 15px; border-radius: 18px; white-space: pre-line; overflow-wrap: anywhere; background: #fff; box-shadow: 0 1px 2px rgba(11,42,61,.05), 0 0 0 1px var(--line); animation: ba-pop .28s cubic-bezier(.2,.9,.3,1.2) both; }
+.ba-chat__msg--user { margin-inline-start: auto; background: var(--grad); color: #fff; border-end-end-radius: 6px; box-shadow: 0 8px 20px -8px rgba(0,102,157,.7); }
 .ba-chat__msg--assistant { border-end-start-radius: 6px; }
-.ba-chat__msg--assistant a { color: var(--acc2); font-weight: 700; text-decoration: underline; }
+.ba-chat__msg--assistant a { color: var(--acc1); font-weight: 700; text-decoration: underline; }
 .ba-chat__msg--system { max-width: 100%; background: #ecfdf5; color: #065f46; box-shadow: 0 0 0 1px #a7f3d0; font-weight: 500; }
 .ba-chat__msg--system a { color: inherit; font-weight: 800; }
 @keyframes ba-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
@@ -45,23 +46,23 @@
 
 /* Suggestion chips */
 .ba-chat__chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 14px; }
-.ba-chat .ba-chat__chip { margin: 0; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 700; line-height: 1.4; text-transform: none; cursor: pointer; box-shadow: 0 1px 2px rgba(20,18,43,.05); transition: transform .15s, background .15s, color .15s, border-color .15s; }
+.ba-chat .ba-chat__chip { margin: 0; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 700; line-height: 1.4; text-transform: none; cursor: pointer; box-shadow: 0 1px 2px rgba(11,42,61,.05); transition: transform .15s, background .15s, color .15s, border-color .15s; }
 .ba-chat .ba-chat__chip:hover { background: var(--grad); border-color: transparent; color: #fff; transform: translateY(-2px); }
 
 /* Book cards (compact row; used in the small widget and for a single result) */
 .ba-chat__group { margin-bottom: 14px; }
-.ba-chat__card { position: relative; display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; margin-bottom: 10px; padding: 10px; background: #fff; border-radius: 18px; box-shadow: 0 1px 2px rgba(20,18,43,.05), 0 0 0 1px var(--line); transition: transform .2s, box-shadow .2s; animation: ba-pop .35s cubic-bezier(.2,.9,.3,1.2) both; }
-.ba-chat__card:hover { transform: translateY(-3px); box-shadow: var(--shadow), 0 0 0 1px rgba(124,58,237,.25); }
-.ba-chat__card img { flex: none; width: 62px; height: 88px; object-fit: cover; border-radius: 10px; background: #eceefe; box-shadow: 0 8px 18px -8px rgba(20,18,43,.5); }
+.ba-chat__card { position: relative; display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; margin-bottom: 10px; padding: 10px; background: #fff; border-radius: 18px; box-shadow: 0 1px 2px rgba(11,42,61,.05), 0 0 0 1px var(--line); transition: transform .2s, box-shadow .2s; animation: ba-pop .35s cubic-bezier(.2,.9,.3,1.2) both; }
+.ba-chat__card:hover { transform: translateY(-3px); box-shadow: var(--shadow), 0 0 0 1px rgba(0,102,157,.25); }
+.ba-chat__card img { flex: none; width: 62px; height: 88px; object-fit: cover; border-radius: 10px; background: #e3f1f9; box-shadow: 0 8px 18px -8px rgba(11,42,61,.5); }
 .ba-chat__info { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; min-width: 0; }
 .ba-chat__info a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink); font-weight: 700; line-height: 1.45; text-decoration: none; }
-.ba-chat__info a:hover { color: var(--acc2); }
+.ba-chat__info a:hover { color: var(--acc1); }
 .ba-chat__price { display: inline-block; padding: 2px 10px; border-radius: 999px; background: linear-gradient(135deg, #ecfdf5, #d1fae5); color: #047857; font-size: 13px; font-weight: 800; }
 .ba-chat__card--pick { cursor: pointer; padding-inline-end: 44px; }
-.ba-chat__card.is-selected { background: linear-gradient(180deg, #faf5ff, #fff); box-shadow: 0 0 0 2px var(--acc2), var(--shadow); }
+.ba-chat__card.is-selected { background: linear-gradient(180deg, #eaf6fd, #fff); box-shadow: 0 0 0 2px var(--acc2), var(--shadow); }
 
 /* Selection badge, pinned to the card's end corner */
-.ba-chat input[type="checkbox"].ba-chat__check { -webkit-appearance: none; appearance: none; position: absolute; top: 10px; inset-inline-end: 10px; width: 26px; height: 26px; min-height: 0; margin: 0; padding: 0; border: 2px solid #d4d7f0; border-radius: 50%; background: rgba(255,255,255,.92); cursor: pointer; transition: background .15s, border-color .15s, transform .15s; }
+.ba-chat input[type="checkbox"].ba-chat__check { -webkit-appearance: none; appearance: none; position: absolute; top: 10px; inset-inline-end: 10px; width: 26px; height: 26px; min-height: 0; margin: 0; padding: 0; border: 2px solid #c3d9e6; border-radius: 50%; background: rgba(255,255,255,.92); cursor: pointer; transition: background .15s, border-color .15s, transform .15s; }
 .ba-chat input[type="checkbox"].ba-chat__check:hover { border-color: var(--acc2); transform: scale(1.08); }
 .ba-chat input[type="checkbox"].ba-chat__check:checked { background: var(--grad); border-color: transparent; }
 .ba-chat input[type="checkbox"].ba-chat__check::before { content: none; }
@@ -70,7 +71,7 @@
 .ba-chat input[type="checkbox"].ba-chat__check:focus-visible { outline: 2px solid var(--acc1); outline-offset: 2px; }
 
 /* Floating action bar (sticky inside its result group) */
-.ba-chat__bar { position: sticky; bottom: 8px; z-index: 1; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 6px; padding: 12px; background: rgba(20,18,43,.92); color: #fff; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 20px; box-shadow: 0 18px 40px -12px rgba(20,18,43,.6); animation: ba-pop .25s ease both; }
+.ba-chat__bar { position: sticky; bottom: 8px; z-index: 1; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 6px; padding: 12px; background: rgba(11,42,61,.92); color: #fff; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 20px; box-shadow: 0 18px 40px -12px rgba(11,42,61,.6); animation: ba-pop .25s ease both; }
 .ba-chat__bar[hidden], .ba-chat__status:empty { display: none; }
 .ba-chat__count { flex: 1; white-space: nowrap; font-size: 13px; font-weight: 800; }
 .ba-chat__status { flex-basis: 100%; order: 3; }
@@ -87,27 +88,27 @@
 .ba-chat .ba-chat__actions .ba-chat__btn { flex: 1; white-space: nowrap; }
 .ba-chat .ba-chat__btn:disabled { opacity: .45; cursor: default; }
 .ba-chat__card > .ba-chat__actions { flex-basis: 100%; }
-.ba-chat__card > .ba-chat__actions .ba-chat__btn { background: #f1f2fd; }
+.ba-chat__card > .ba-chat__actions .ba-chat__btn { background: #e8f3fa; }
 .ba-chat__card > .ba-chat__actions .ba-chat__btn--main { background: var(--grad); }
 
 /* Composer */
-.ba-chat__form { display: flex; align-items: center; gap: 8px; margin: 10px 12px 12px; padding: 6px; background: #fff; border-radius: 999px; box-shadow: 0 10px 30px -12px rgba(76,29,149,.4), 0 0 0 1px var(--line); transition: box-shadow .2s; }
-.ba-chat__form:focus-within { box-shadow: 0 10px 30px -12px rgba(76,29,149,.5), 0 0 0 2px var(--acc2); }
+.ba-chat__form { display: flex; align-items: center; gap: 8px; margin: 10px 12px 12px; padding: 6px; background: #fff; border-radius: 999px; box-shadow: 0 10px 30px -12px rgba(0,70,110,.4), 0 0 0 1px var(--line); transition: box-shadow .2s; }
+.ba-chat__form:focus-within { box-shadow: 0 10px 30px -12px rgba(0,70,110,.5), 0 0 0 2px var(--acc2); }
 .ba-chat .ba-chat__form textarea { flex: 1; min-width: 0; height: 42px; min-height: 42px !important; max-height: 102px !important; margin: 0 !important; padding: 11px 14px !important; color: var(--ink); background: transparent !important; border: 0 !important; box-shadow: none !important; outline: 0; font: inherit; font-size: 15px; line-height: 20px !important; resize: none !important; overflow-y: auto; box-sizing: border-box !important; }
 .ba-chat__form textarea::placeholder { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ba-chat .ba-chat__form textarea { scrollbar-width: thin; scrollbar-color: #c4b5fd transparent; }
+.ba-chat .ba-chat__form textarea { scrollbar-width: thin; scrollbar-color: #8fcdee transparent; }
 .ba-chat__form { align-items: flex-end; border-radius: 26px; }
-.ba-chat .ba-chat__form button { height: 42px; min-height: 0; padding: 0 22px; margin: 0; background: var(--grad); color: #fff; border: 0; border-radius: 999px; font-size: 14px; font-weight: 800; text-transform: none; cursor: pointer; transition: transform .15s, box-shadow .15s; box-shadow: 0 8px 18px -8px rgba(168,85,247,.8); }
+.ba-chat .ba-chat__form button { height: 42px; min-height: 0; padding: 0 22px; margin: 0; background: var(--grad); color: #fff; border: 0; border-radius: 999px; font-size: 14px; font-weight: 800; text-transform: none; cursor: pointer; transition: transform .15s, box-shadow .15s; box-shadow: 0 8px 18px -8px rgba(0,102,157,.8); }
 .ba-chat .ba-chat__form button:hover:not(:disabled) { transform: scale(1.04); }
 .ba-chat .ba-chat__form button:disabled { opacity: .5; }
 
 /* ---------- Full-screen page (/ai-chat/), loaded without the theme ---------- */
-.ba-chat-page { margin: 0; background: #f6f5ff; }
+.ba-chat-page { margin: 0; background: #f2f8fc; }
 .ba-chat.ba-chat--full { top: 0; right: 0; bottom: 0; left: 0; font-size: 16px; background:
-	radial-gradient(60% 50% at 85% 0%, rgba(168,85,247,.22), transparent 70%),
-	radial-gradient(50% 45% at 5% 15%, rgba(99,102,241,.2), transparent 70%),
-	radial-gradient(45% 40% at 60% 100%, rgba(236,72,153,.16), transparent 70%),
-	#f6f5ff; }
+	radial-gradient(60% 50% at 85% 0%, rgba(0,102,157,.22), transparent 70%),
+	radial-gradient(50% 45% at 5% 15%, rgba(0,102,157,.2), transparent 70%),
+	radial-gradient(45% 40% at 60% 100%, rgba(17,170,255,.16), transparent 70%),
+	#f2f8fc; }
 .ba-chat--full .ba-chat__panel { position: static; width: 100%; height: 100%; border-radius: 0; background: transparent; box-shadow: none; }
 .ba-chat--full .ba-chat__head, .ba-chat--full .ba-chat__log { padding-inline: max(14px, calc((100% - 920px) / 2)); }
 .ba-chat--full .ba-chat__head { padding-block: 14px; }
@@ -125,7 +126,7 @@
 .ba-chat--full .ba-chat__group:not(.ba-chat__group--one) .ba-chat__card:hover img { transform: scale(1.04); }
 .ba-chat--full .ba-chat__group:not(.ba-chat__group--one) .ba-chat__info { flex: none; justify-content: flex-start; padding: 12px 14px 14px; }
 .ba-chat--full .ba-chat__group:not(.ba-chat__group--one) .ba-chat__info a { font-size: 14px; min-height: 2.9em; }
-.ba-chat--full .ba-chat__group:not(.ba-chat__group--one) input[type="checkbox"].ba-chat__check { top: 12px; width: 30px; height: 30px; box-shadow: 0 4px 12px rgba(20,18,43,.25); }
+.ba-chat--full .ba-chat__group:not(.ba-chat__group--one) input[type="checkbox"].ba-chat__check { top: 12px; width: 30px; height: 30px; box-shadow: 0 4px 12px rgba(11,42,61,.25); }
 .ba-chat--full .ba-chat__group:not(.ba-chat__group--one) input[type="checkbox"].ba-chat__check::after { top: 4px; left: 9px; }
 .ba-chat--full .ba-chat__group:not(.ba-chat__group--one) .ba-chat__bar { grid-column: 1 / -1; bottom: 12px; }
 .ba-chat--full .ba-chat__group--one { max-width: 640px; }

@@ -52,6 +52,7 @@ class BookApp_API_Chat_Widget {
 			'user'     => get_current_user_id(),
 			'page'     => home_url( '/' . self::SLUG . '/' ),
 			'home'     => home_url( '/' ),
+			'logo'     => BOOKAPP_API_URL . 'assets/ai-logo.png?ver=' . BOOKAPP_API_VERSION,
 		);
 	}
 
