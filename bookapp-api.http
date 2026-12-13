@@ -818,6 +818,16 @@ Content-Type: application/json
 ### AI chat suggestions: ask "اقترح لي كتب" (personal, needs Authorization) or "اقترح كتب زي <اسم كتاب>" (any visitor). Uses tool recommend_books; same ai/chat route.
 ### Website (browser): open https://books.ay7aaga.com/?ai=true  -> turns the AI chat + Algolia search on for that browser (cookie, 30 days), even logged out. ?ai=false turns it off.
 ### Website full-screen chat page (after ?ai=true or for testers): https://books.ay7aaga.com/ai-chat/
+### AI chat - misspelled author / publisher / category / brand (v1.20.1): "عاوز اقرا لانس منصور" -> the chat assumes "أنيس منصور" (fuzzy match, 1 typo), says «قصدك أنيس منصور؟» and shows his books. Unknown name -> says there are none and shows popular books labelled as alternatives. No response-shape change.
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "عاوز اقرا لانس منصور",
+  "history": []
+}
+
 ### AI chat - author names come back in "links" ([{text, url}]) to link inside "reply"
 POST {{bookapp}}/ai/chat
 Authorization: Bearer {{aiToken}}

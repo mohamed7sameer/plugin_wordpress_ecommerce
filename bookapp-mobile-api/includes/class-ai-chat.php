@@ -275,7 +275,7 @@ class BookApp_API_AI_Chat {
 			. "- الشكاوى: اسأل العميل عن تفاصيل المشكلة (ورقم الطلب لو في)، ولخّصها له واستأذنه قبل الإرسال، وبعد موافقته نادِ submit_complaint. لو مش مسجّل دخول نادِ request_login الأول. لو رجعت received قل له إن الشكوى وصلت للفريق وهيتواصلوا معاه. ما تعدش بوقت أو بحل.\n"
 			. "- أسئلة المتجر (الاسترجاع، الخصوصية، الشروط...) جاوب عليها من store_info بس (نادِها الأول من غير id عشان تشوف الصفحات، وبعدين بالـ id الصح)، وإن ما لقيتش المعلومة قل إنها مش متاحة ولا تخمّن.\n"
 			. "- التقييم: لو العميل عاوز يقيّم كتاب خد منه عدد النجوم (1-5) وتعليق اختياري، ثم نادِ rate_book. لو رجعت pending_moderation قل إن التقييم هيظهر بعد مراجعة الإدارة. ولو رجعت read_details_first نادِ get_book للكتاب ده واعرض للعميل تفاصيله، وبعدين اطلب التقييم. ولو already_reviewed قل إنه قيّم الكتاب قبل كده. لو مش مسجّل دخول نادِ request_login.\n"
-			. "- للفلترة بمؤلف أو دار نشر أو تصنيف أو براند، هات الـ id من list_terms الأول.\n"
+			. "- للفلترة بمؤلف أو دار نشر أو تصنيف أو براند (أو لو العميل طلب كتب مؤلف أو دار نشر بالاسم)، هات الـ id من list_terms الأول وابحث بيه. لو رجعت spelling_differs قل للعميل «قصدك ...؟» بالاسم الأقرب واعرض كتبه. لو رجعت not_found قل صراحة إن مفيش كتب بالاسم ده في المتجر، وبعدها نادِ popular_books واعرض الأكثر رواجًا كبدائل موسومة بوضوح، ولا تقدمها على إنها للمؤلف أو الدار المطلوبة.\n"
 			. "- لما العميل يطلب كتبًا (مثلًا «هات لي 10 كتب») بعد كلام عن موضوع معين، اعتبر الموضوع نفسه مستمرًا ما لم يغيّره. نادِ search_books بـ queries: كلمات ومرادفات وأسماء كتب ومؤلفين مشهورين في الموضوع (حتى 8)، وlimit بالعدد المطلوب (حتى 10).\n"
 			. "- ما تذكرش أي عدد للكتب في ردك قبل ما تشوف نتيجة الأداة. العدد الحقيقي هو returned. لو returned أقل من المطلوب قل بصدق «لقيت N كتب في الموضوع ده» (N هو الرقم الفعلي)، ولو not_found فيه استعلامات فاضية جرّب بحث تاني واحد بمرادفات أو موضوع قريب قبل ما ترد. لا تناقض نفسك بين جملتين.\n"
 			. "- لو العميل سأل عن تفاصيل كتاب (عن إيه، كام صفحة، إمتى اتنشر) ووصف get_book ناقص أو فاضي، نادِ book_external_info، وقل للعميل إن المعلومات من مصدر خارجي. لو ما لقيتش، قل إن مفيش معلومات موثوقة، ولا تخترع.\n"
@@ -1108,18 +1108,26 @@ class BookApp_API_AI_Chat {
 		if ( ! isset( $map[ $type ] ) || ! taxonomy_exists( $map[ $type ] ) ) {
 			return array( 'error' => 'unknown_type' );
 		}
-		$terms = get_terms(
+		$search = isset( $args['search'] ) ? sanitize_text_field( $args['search'] ) : '';
+		$terms  = get_terms(
 			array(
 				'taxonomy'   => $map[ $type ],
 				'hide_empty' => true,
-				'search'     => isset( $args['search'] ) ? sanitize_text_field( $args['search'] ) : '',
+				'search'     => $search,
 				'orderby'    => 'count',
 				'order'      => 'DESC',
 				'number'     => 20,
 			)
 		);
+		$terms = is_wp_error( $terms ) ? array() : $terms;
+		$fuzzy = false;
+		if ( ! $terms && '' !== $search ) {
+			// No exact substring hit: look for the closest spellings (author, publisher, category, brand alike).
+			$terms = self::fuzzy_terms( $map[ $type ], $search );
+			$fuzzy = (bool) $terms;
+		}
 		$out = array();
-		foreach ( is_wp_error( $terms ) ? array() : $terms as $term ) {
+		foreach ( $terms as $term ) {
 			if ( ! BookApp_API_Visibility::is_term_hidden( $term->term_id ) ) {
 				self::link_term( $term );
 				$out[] = array(
@@ -1128,6 +1136,91 @@ class BookApp_API_AI_Chat {
 				);
 			}
 		}
-		return array( 'terms' => $out );
+		$result = array( 'terms' => $out );
+		if ( $out && $fuzzy && self::term_words( $out[0]['name'] ) === self::term_words( $search ) ) {
+			$fuzzy = false; // Same words, only hamza / ya / ta-marbuta differ: no need to ask «قصدك؟».
+		}
+		if ( $out && $fuzzy ) {
+			$result['spelling_differs'] = true;
+			$result['note']             = 'No name matches exactly; these are the closest spellings. Tell the customer you assumed the first one (e.g. «قصدك ...؟») and use its id.';
+		} elseif ( ! $out && '' !== $search ) {
+			$result['not_found'] = true;
+			$result['note']      = 'Nothing in the store matches this name. Say plainly that it is not available. You may then call popular_books and show those only as clearly labelled alternatives, never as if they belong to the requested name.';
+		}
+		return $result;
+	}
+
+	/** Arabic-normalised, lightly stemmed words of a name, for typo-tolerant term matching. */
+	private static function term_words( $name ) {
+		$t = mb_strtolower( wp_strip_all_tags( (string) $name ) );
+		$t = preg_replace( '/[\x{064B}-\x{065F}\x{0640}]/u', '', $t );
+		$t = strtr( $t, array( 'أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ى' => 'ي', 'ة' => 'ه' ) );
+		$t = preg_replace( '/[^\p{L}\p{N}]+/u', ' ', $t );
+		$words = array();
+		foreach ( preg_split( '/\s+/u', trim( $t ), -1, PREG_SPLIT_NO_EMPTY ) as $w ) {
+			$w = preg_replace( '/^(وال|بال|لل|ال)/u', '', $w );
+			if ( mb_strlen( $w ) > 4 ) {
+				$w = preg_replace( '/(ات|ين|ون|ه)$/u', '', $w ); // روايات / رواية -> رواي.
+			}
+			if ( '' !== $w ) {
+				$words[] = $w;
+			}
+		}
+		return $words;
+	}
+
+	/** Terms of a taxonomy whose words are all within one typo of the searched words, best first. */
+	private static function fuzzy_terms( $taxonomy, $search ) {
+		$wanted = self::term_words( $search );
+		if ( ! $wanted ) {
+			return array();
+		}
+		$all = get_terms(
+			array(
+				'taxonomy'   => $taxonomy,
+				'hide_empty' => true,
+				'number'     => 0,
+			)
+		);
+		$scored = array();
+		foreach ( is_wp_error( $all ) ? array() : $all as $term ) {
+			$have = self::term_words( $term->name );
+			if ( ! $have || count( $have ) > count( $wanted ) + 2 ) {
+				continue;
+			}
+			$cost = 0;
+			foreach ( $wanted as $w ) {
+				$best = null;
+				$wc   = preg_split( '//u', $w, -1, PREG_SPLIT_NO_EMPTY );
+				foreach ( $have as $h ) {
+					$hc  = preg_split( '//u', $h, -1, PREG_SPLIT_NO_EMPTY );
+					$max = count( $wc ) >= 3 ? 1 : 0; // Very short words must match exactly.
+					if ( abs( count( $wc ) - count( $hc ) ) > $max ) {
+						continue;
+					}
+					$d = $w === $h ? 0 : self::char_distance( $wc, $hc );
+					if ( $d <= $max && ( null === $best || $d < $best ) ) {
+						$best = $d;
+					}
+				}
+				if ( null === $best ) {
+					continue 2;
+				}
+				$cost += $best;
+			}
+			$scored[] = array( $cost, - (int) $term->count, $term );
+		}
+		usort(
+			$scored,
+			static function ( $a, $b ) {
+				return array( $a[0], $a[1] ) <=> array( $b[0], $b[1] );
+			}
+		);
+		return array_map(
+			static function ( $row ) {
+				return $row[2];
+			},
+			array_slice( $scored, 0, 5 )
+		);
 	}
 }
