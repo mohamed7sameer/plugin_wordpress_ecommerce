@@ -39,6 +39,7 @@ class BookApp_API_AI_Chat {
 		$text_last = isset( $last['content'] ) ? (string) $last['content'] : '';
 		if ( is_user_logged_in() && ( false !== strpos( $text_last, 'عايز تسجّل خروجك' ) || false !== stripos( $text_last, 'Are you sure you want to log out' ) ) ) {
 			if ( preg_match( '/^(?:ا?يوه|أيوه|ايوا|أيوة|ايوة|اه|آه|تمام|اوكي|أوكي|أكد|اكد|نعم|yes|y|ok|okay|sure)[\s.!،]*$/iu', $message ) ) {
+				BookApp_API_AI_Chat_Log::kind( 'logout' );
 				wp_logout();
 				wp_set_current_user( 0 );
 				return array(
@@ -52,6 +53,7 @@ class BookApp_API_AI_Chat {
 		}
 		// «سجل خروج» / "log out": answered here without the model; the browser asks the customer to confirm.
 		if ( preg_match( '/^(?:\S+\s+){0,2}(?:(?:سجل|سجّل|تسجيل)\s*(?:ال)?خروج(?:ي)?|اخرجني|log\s*-?out|sign\s*-?out)(?:\s+\S+){0,2}$/iu', $message ) ) {
+			BookApp_API_AI_Chat_Log::kind( 'logout' );
 			$arabic = (bool) preg_match( '/\p{Arabic}/u', $message );
 			if ( is_user_logged_in() ) {
 				$text    = $arabic ? 'متأكد إنك عايز تسجّل خروجك؟' : 'Are you sure you want to log out?';
@@ -70,12 +72,14 @@ class BookApp_API_AI_Chat {
 		// Login / forgot-password / password-change conversations run on the server, step by step.
 		$flow = BookApp_API_AI_Account::converse( $message );
 		if ( null !== $flow ) {
+			BookApp_API_AI_Chat_Log::kind( 'account' );
 			return $flow;
 		}
 		// Credentials typed into the chat are handled here and never reach the model or the saved history.
 		$pw_label   = '(?:password|passwd|pwd|pass|باسورد|الباسورد|بسورد|كلمة\s*(?:ال)?(?:مرور|سر))(?:\s+(?:جديد|الجديد|القديم|الحالي|الجديدة|الحالية|new|old))?';
 		$user_label = '(?:اسم\s*المستخدم|المستخدم|يوزر\s*نيم|يوزرنيم|يوزر|username|user\s*name|user|الايميل|الإيميل|ايميل|إيميل|e-?mail)';
 		if ( preg_match( '/' . $pw_label . '\s*(?:هي|هو|[:=：])\s*(\S+)/iu', $message, $pw ) ) {
+			BookApp_API_AI_Chat_Log::kind( 'credentials' );
 			$logged_in = is_user_logged_in();
 			$reply     = array(
 				'reply'    => '',
@@ -154,14 +158,19 @@ class BookApp_API_AI_Chat {
 			$messages[] = $answer;
 			foreach ( $answer['tool_calls'] as $call ) {
 				$args       = json_decode( (string) $call['function']['arguments'], true );
+				$args       = is_array( $args ) ? $args : array();
+				$started    = microtime( true );
+				$output     = self::run_tool( $call['function']['name'], $args );
+				BookApp_API_AI_Chat_Log::tool( $call['function']['name'], $args, $output, (int) round( ( microtime( true ) - $started ) * 1000 ) );
 				$messages[] = array(
 					'role'         => 'tool',
 					'tool_call_id' => $call['id'],
-					'content'      => wp_json_encode( self::run_tool( $call['function']['name'], is_array( $args ) ? $args : array() ), JSON_UNESCAPED_UNICODE ),
+					'content'      => wp_json_encode( $output, JSON_UNESCAPED_UNICODE ),
 				);
 			}
 		}
 
+		BookApp_API_AI_Chat_Log::provider_error( 'no text answer after ' . self::MAX_ROUNDS . ' rounds' );
 		return BookApp_API_Helpers::error( 'bookapp_chat_failed', 'Chat failed. Try again.', 502 );
 	}
 
@@ -467,8 +476,13 @@ class BookApp_API_AI_Chat {
 		);
 		$code = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
 		$data = is_wp_error( $response ) ? array() : json_decode( wp_remote_retrieve_body( $response ), true );
+		BookApp_API_AI_Chat_Log::round( $p['model'], $data );
 		if ( 200 !== $code || empty( $data['choices'][0]['message'] ) ) {
 			$reason = is_wp_error( $response ) ? $response->get_error_message() : ( isset( $data['error']['code'] ) ? $data['error']['code'] : '' );
+			if ( ! is_wp_error( $response ) && isset( $data['error']['message'] ) && is_string( $data['error']['message'] ) ) {
+				$reason .= ' ' . mb_substr( $data['error']['message'], 0, 160 );
+			}
+			BookApp_API_AI_Chat_Log::provider_error( $p['label'] . ' HTTP ' . $code . ' ' . $reason );
 			error_log( 'BookApp chat: ' . $p['label'] . ' HTTP ' . $code . ' ' . $reason ); // phpcs:ignore
 			return BookApp_API_Helpers::error( 'bookapp_chat_failed', 'Chat failed. Try again.', 502, array( 'provider_status' => $code ) );
 		}

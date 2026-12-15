@@ -728,7 +728,7 @@
 			method: 'POST',
 			credentials: 'same-origin',
 			headers: headers(),
-			body: JSON.stringify({ message: text, history: past })
+			body: JSON.stringify({ message: text, history: past, conversation_id: convId })
 		})
 			.then(function (res) {
 				return res.json().then(function (data) {

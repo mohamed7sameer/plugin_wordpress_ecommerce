@@ -781,12 +781,16 @@ Authorization: Bearer {{aiToken}}
 GET {{bookapp}}/search?q=test
 
 ### AI chat
+# v1.21.0: every message is logged server side (wp-admin -> AI Setting -> سجل الشات, kept 90 days; redact:true messages and tokens are never stored).
+# Optional: conversation_id (body) or X-BookApp-Conversation (header), [A-Za-z0-9_-] up to 40 chars, same for one conversation, new for a new one. X-BookApp-Platform: android|ios names the source. No response change.
 POST {{bookapp}}/ai/chat
 Authorization: Bearer {{aiToken}}
+X-BookApp-Platform: android
 Content-Type: application/json
 
 {
   "message": "عاوز روايات لنجيب محفوظ",
+  "conversation_id": "test-conv-001",
   "history": []
 }
 

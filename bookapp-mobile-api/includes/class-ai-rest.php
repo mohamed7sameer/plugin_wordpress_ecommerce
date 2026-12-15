@@ -70,16 +70,19 @@ class BookApp_API_AI_REST {
 	}
 
 	public static function chat( WP_REST_Request $request ) {
-		BookApp_API_Helpers::request_lang( $request );
+		$lang = BookApp_API_Helpers::request_lang( $request );
 		if ( ! BookApp_API_AI_Chat::is_ready() ) {
 			return BookApp_API_Helpers::error( 'bookapp_chat_unavailable', 'Chat is not available yet.', 503 );
 		}
-		$params = BookApp_API_Helpers::json_params( $request );
+		$params  = BookApp_API_Helpers::json_params( $request );
+		$message = isset( $params['message'] ) && is_string( $params['message'] ) ? $params['message'] : '';
+		BookApp_API_AI_Chat_Log::begin( $request, is_array( $params ) ? $params : array(), $lang );
 		$result = BookApp_API_AI_Chat::reply(
-			isset( $params['message'] ) && is_string( $params['message'] ) ? $params['message'] : '',
+			$message,
 			isset( $params['history'] ) ? $params['history'] : array(),
 			(string) ( $request->get_header( 'cart-token' ) ? $request->get_header( 'cart-token' ) : ( isset( $params['cart_token'] ) && is_string( $params['cart_token'] ) ? $params['cart_token'] : '' ) )
 		);
+		BookApp_API_AI_Chat_Log::finish( $message, $result );
 		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}
 

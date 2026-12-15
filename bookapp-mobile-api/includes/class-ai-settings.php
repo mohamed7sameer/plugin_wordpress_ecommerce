@@ -60,6 +60,7 @@ class BookApp_API_AI_Settings {
 			'access'         => 'testers',
 			'testers'        => '',
 			'complaint_email' => '',
+			'chat_log'       => 1,
 			'provider'       => 'openai',
 			'openai_key'     => '',
 			'openai_model'   => 'gpt-4o-mini',
@@ -141,6 +142,7 @@ class BookApp_API_AI_Settings {
 		$new['enabled'] = empty( $in['enabled'] ) ? 0 : 1;
 		$new['access']  = ( isset( $in['access'] ) && 'everyone' === $in['access'] ) ? 'everyone' : 'testers';
 		$new['testers'] = isset( $in['testers'] ) ? sanitize_textarea_field( $in['testers'] ) : '';
+		$new['chat_log']        = empty( $in['chat_log'] ) ? 0 : 1;
 		$new['complaint_email'] = isset( $in['complaint_email'] ) && is_email( $in['complaint_email'] ) ? sanitize_email( $in['complaint_email'] ) : '';
 
 		$new['provider'] = ( isset( $in['provider'] ) && 'gemini' === $in['provider'] ) ? 'gemini' : 'openai';
@@ -318,6 +320,10 @@ class BookApp_API_AI_Settings {
 					<tr>
 						<th scope="row"><label for="complaint_email">إيميل الشكاوى</label></th>
 						<td><input id="complaint_email" type="email" name="ai[complaint_email]" class="regular-text" dir="ltr" value="<?php echo esc_attr( $s['complaint_email'] ); ?>"><p class="description">الشكاوى من الشات بتظهر في قايمة «الشكاوى» وبتتبعت هنا. لو فاضي بتروح لإيميل مدير الموقع.</p></td>
+					</tr>
+					<tr>
+						<th scope="row">سجل الشات</th>
+						<td><label><input type="checkbox" name="ai[chat_log]" value="1" <?php checked( ! empty( $s['chat_log'] ) ); ?>> سجّل كل رسالة ورد (والأدوات والأخطاء) في «سجل الشات»</label><p class="description">بيتمسح تلقائي بعد 90 يوم. الباسوردات والأكواد مش بتتسجل.</p></td>
 					</tr>
 				</table>
 
