@@ -275,6 +275,18 @@ Keep the two files aligned with each other and with the live API. Add or edit th
 
 ---
 
+## AI chat logs
+
+Customer chat on `POST /bookapp/v1/ai/chat` is logged as files, not in the WordPress database.
+
+- Folder on the server (books docroot): `wp-content/bookapp-ai-chat-logs/`. Not in git. Not web-accessible (`.htaccess` denies all).
+- One file per session: `{session}__{Y-m-d_His}__pending.md`. The time is the session start, UTC.
+- `session` is the client's `conversation_id` when it sends one. Without it, one file per logged-in user or per guest (salted hash) per UTC day: `user{id}_{Y-m-d}` or `guest{hash}_{Y-m-d}`.
+- Review by searching filenames for `pending`. To finish a review, rename `pending` to `done` in the filename. The plugin never does that rename.
+- A new message appends to the `pending` file. If that session's file is already `done`, the next message opens a new `pending` file.
+- A daily job deletes files whose session start is older than 30 days, `pending` and `done`.
+- Passwords, OTP codes, and JWTs are not written. A redacted message is stored as `[مخفي: باسورد أو كود]`.
+
 ## Verification
 
 - Purge cache **before** front/API checks when the response can be cached.

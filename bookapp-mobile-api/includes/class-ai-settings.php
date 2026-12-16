@@ -323,7 +323,7 @@ class BookApp_API_AI_Settings {
 					</tr>
 					<tr>
 						<th scope="row">سجل الشات</th>
-						<td><label><input type="checkbox" name="ai[chat_log]" value="1" <?php checked( ! empty( $s['chat_log'] ) ); ?>> سجّل كل رسالة ورد (والأدوات والأخطاء) في «سجل الشات»</label><p class="description">بيتمسح تلقائي بعد 90 يوم. الباسوردات والأكواد مش بتتسجل.</p></td>
+						<td><label><input type="checkbox" name="ai[chat_log]" value="1" <?php checked( ! empty( $s['chat_log'] ) ); ?>> سجّل كل رسالة ورد (والأدوات والأخطاء) في ملف على السيرفر</label><p class="description">ملف لكل سيشن في <code>wp-content/bookapp-ai-chat-logs/</code>. اللي أقدم من شهر يتمسح. الباسوردات والأكواد مش بتتسجل.</p></td>
 					</tr>
 				</table>
 

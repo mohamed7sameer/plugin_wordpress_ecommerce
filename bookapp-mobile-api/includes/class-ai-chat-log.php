@@ -5,91 +5,42 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Chat log: one row per chat message (question, answer, tool calls, errors, timing)
- * so problems can be found and fixed. Kept 90 days. Passwords, codes and tokens
- * are never stored: messages the account flow marks as secret are hidden, and only
- * the reply text is kept, never the login payload.
+ * Chat log as one file per session, outside the database.
  *
- * Admin screen: AI Setting → سجل الشات. Also readable with WP-CLI:
- * wp db query "SELECT * FROM wp_bookapp_chat_log WHERE flags <> '' ORDER BY id DESC LIMIT 20"
+ * Folder: wp-content/bookapp-ai-chat-logs/ (not web-accessible, not in git).
+ * Name: {session}__{Y-m-d_His}__pending.md
+ * Session is conversation_id when the client sends one. Otherwise one file
+ * per visitor (or logged-in user) per UTC day.
+ * A new message appends to the pending file. After that file is renamed to
+ * done, the next message opens a new pending file. This class never renames
+ * a file to done. Files whose session start is older than 30 days are deleted.
+ * Passwords, codes and tokens are never stored.
  */
 class BookApp_API_AI_Chat_Log {
 
-	const DB_VERSION     = 1;
+	const FILES_OPT      = 'bookapp_chat_log_files';
 	const DB_OPT         = 'bookapp_chat_log_db_version';
 	const HOOK_CLEANUP   = 'bookapp_chat_log_cleanup';
-	const RETENTION_DAYS = 90;
-	const PAGE           = 'bookapp-ai-log';
-	const PER_PAGE       = 50;
+	const RETENTION_DAYS = 30;
 	const SLOW_MS        = 15000;
 
 	/** The message being answered in this request, or null when logging is off. */
 	private static $entry = null;
 
 	public static function init() {
-		self::maybe_upgrade();
 		add_action( 'init', array( __CLASS__, 'ensure_schedule' ), 35 );
 		add_action( self::HOOK_CLEANUP, array( __CLASS__, 'cleanup' ) );
-		if ( is_admin() ) {
-			add_action( 'admin_menu', array( __CLASS__, 'menu' ), 20 );
-		}
+		add_action( 'init', array( __CLASS__, 'maybe_migrate' ), 36 );
 	}
 
-	public static function table() {
-		global $wpdb;
-		return $wpdb->prefix . 'bookapp_chat_log';
-	}
-
-	public static function maybe_upgrade() {
-		if ( (int) get_option( self::DB_OPT, 0 ) >= self::DB_VERSION ) {
-			return;
-		}
-		global $wpdb;
-		$table   = self::table();
-		$charset = $wpdb->get_charset_collate();
-		$sql     = "CREATE TABLE {$table} (
-			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-			created_at datetime NOT NULL,
-			conversation_id varchar(40) NOT NULL DEFAULT '',
-			user_id bigint(20) unsigned NOT NULL DEFAULT 0,
-			visitor varchar(16) NOT NULL DEFAULT '',
-			source varchar(16) NOT NULL DEFAULT '',
-			lang varchar(8) NOT NULL DEFAULT '',
-			kind varchar(16) NOT NULL DEFAULT '',
-			status varchar(8) NOT NULL DEFAULT 'ok',
-			error_code varchar(64) NOT NULL DEFAULT '',
-			flags varchar(120) NOT NULL DEFAULT '',
-			message text NOT NULL,
-			reply text NOT NULL,
-			tools longtext NOT NULL,
-			products smallint(5) unsigned NOT NULL DEFAULT 0,
-			actions varchar(255) NOT NULL DEFAULT '',
-			rounds tinyint(3) unsigned NOT NULL DEFAULT 0,
-			tokens int(10) unsigned NOT NULL DEFAULT 0,
-			model varchar(64) NOT NULL DEFAULT '',
-			provider_error varchar(255) NOT NULL DEFAULT '',
-			duration_ms int(10) unsigned NOT NULL DEFAULT 0,
-			PRIMARY KEY  (id),
-			KEY created_at (created_at),
-			KEY conversation_id (conversation_id),
-			KEY user_id (user_id),
-			KEY flags (flags)
-		) {$charset};";
-		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-		dbDelta( $sql );
-		update_option( self::DB_OPT, self::DB_VERSION, false );
+	public static function dir() {
+		return WP_CONTENT_DIR . '/bookapp-ai-chat-logs';
 	}
 
 	public static function ensure_schedule() {
 		if ( ! wp_next_scheduled( self::HOOK_CLEANUP ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::HOOK_CLEANUP );
 		}
-	}
-
-	public static function cleanup() {
-		global $wpdb;
-		$table = self::table();
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE created_at < %s LIMIT 5000", gmdate( 'Y-m-d H:i:s', time() - self::RETENTION_DAYS * DAY_IN_SECONDS ) ) ); // phpcs:ignore WordPress.DB
 	}
 
 	public static function enabled() {
@@ -117,7 +68,7 @@ class BookApp_API_AI_Chat_Log {
 		}
 		self::$entry = array(
 			'start'          => microtime( true ),
-			'conversation'   => substr( preg_replace( '/[^A-Za-z0-9_\-]/', '', $conv ), 0, 40 ),
+			'conversation'   => self::safe_token( $conv, 40 ),
 			'source'         => $source,
 			'lang'           => (string) $lang,
 			'kind'           => 'model',
@@ -181,7 +132,7 @@ class BookApp_API_AI_Chat_Log {
 			} elseif ( is_string( $value ) ) {
 				$out[ $key ] = mb_substr( $value, 0, 120 );
 			} elseif ( is_array( $value ) && array_values( $value ) === $value ) {
-				$scalars = array_filter( $value, 'is_scalar' );
+				$scalars       = array_filter( $value, 'is_scalar' );
 				$out[ $key ] = count( $scalars ) === count( $value ) && count( $value ) <= 8
 					? array_map(
 						function ( $v ) {
@@ -197,7 +148,7 @@ class BookApp_API_AI_Chat_Log {
 		return $out;
 	}
 
-	/** Writes the row. $result is what the REST call answers: an array or a WP_Error. */
+	/** Writes the session file. $result is what the REST call answers: an array or a WP_Error. */
 	public static function finish( $message, $result ) {
 		if ( null === self::$entry ) {
 			return;
@@ -246,223 +197,320 @@ class BookApp_API_AI_Chat_Log {
 			$flags[] = 'slow';
 		}
 
-		global $wpdb;
 		$user_id = get_current_user_id();
 		$ip      = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
 		$ua      = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
-		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			self::table(),
+		$visitor = $user_id ? '' : substr( md5( wp_salt( 'auth' ) . $ip . $ua ), 0, 12 );
+		$created = current_time( 'mysql', true );
+
+		self::store(
 			array(
-				'created_at'      => current_time( 'mysql', true ),
-				'conversation_id' => $e['conversation'],
-				'user_id'         => $user_id,
-				// Guests are told apart by a salted hash, never by their raw IP.
-				'visitor'         => $user_id ? '' : substr( md5( wp_salt( 'auth' ) . $ip . $ua ), 0, 12 ),
-				'source'          => $e['source'],
-				'lang'            => $e['lang'],
-				'kind'            => $e['kind'],
-				'status'          => $is_error ? 'error' : 'ok',
-				'error_code'      => $is_error ? substr( $result->get_error_code(), 0, 64 ) : '',
-				'flags'           => implode( ',', array_unique( $flags ) ),
-				'message'         => $text,
-				'reply'           => mb_substr( $reply, 0, 4000 ),
-				'tools'           => (string) wp_json_encode( $e['tools'], JSON_UNESCAPED_UNICODE ),
-				'products'        => ( ! $is_error && ! empty( $result['products'] ) && is_array( $result['products'] ) ) ? count( $result['products'] ) : 0,
-				'actions'         => substr( implode( ',', $actions ), 0, 255 ),
-				'rounds'          => min( 255, $e['rounds'] ),
-				'tokens'          => $e['tokens'],
-				'model'           => substr( $e['model'], 0, 64 ),
-				'provider_error'  => $e['provider_error'],
-				'duration_ms'     => $ms,
+				'session'        => self::session_id( $e['conversation'], $user_id, $visitor, substr( $created, 0, 10 ) ),
+				'created_at'     => $created,
+				'user_id'        => $user_id,
+				'visitor'        => $visitor,
+				'source'         => $e['source'],
+				'lang'           => $e['lang'],
+				'kind'           => $e['kind'],
+				'status'         => $is_error ? 'error' : 'ok',
+				'error_code'     => $is_error ? substr( $result->get_error_code(), 0, 64 ) : '',
+				'flags'          => implode( ',', array_unique( $flags ) ),
+				'message'        => $text,
+				'reply'          => mb_substr( $reply, 0, 4000 ),
+				'tools'          => $e['tools'],
+				'products'       => ( ! $is_error && ! empty( $result['products'] ) && is_array( $result['products'] ) ) ? count( $result['products'] ) : 0,
+				'actions'        => substr( implode( ',', $actions ), 0, 255 ),
+				'rounds'         => min( 255, $e['rounds'] ),
+				'tokens'         => $e['tokens'],
+				'model'          => substr( $e['model'], 0, 64 ),
+				'provider_error' => $e['provider_error'],
+				'duration_ms'    => $ms,
 			)
 		);
 	}
 
-	/* ---------- admin screen ---------- */
+	/* ---------- files ---------- */
 
-	public static function menu() {
-		add_submenu_page( BookApp_API_AI_Settings::PAGE, 'سجل الشات', 'سجل الشات', 'manage_options', self::PAGE, array( __CLASS__, 'render' ) );
-	}
-
-	const FLAG_LABELS = array(
-		'error'       => 'خطأ',
-		'provider'    => 'مزوّد الـ AI',
-		'tool_error'  => 'أداة فشلت',
-		'not_found'   => 'مالقاش',
-		'empty_reply' => 'رد فاضي',
-		'slow'        => 'بطيء',
-	);
-
-	private static function flag_badges( $flags ) {
-		$out = '';
-		foreach ( array_filter( explode( ',', (string) $flags ) ) as $f ) {
-			$label = isset( self::FLAG_LABELS[ $f ] ) ? self::FLAG_LABELS[ $f ] : $f;
-			$bg    = in_array( $f, array( 'error', 'provider', 'tool_error' ), true ) ? '#d63638' : '#dba617';
-			$out  .= '<span style="display:inline-block;background:' . $bg . ';color:#fff;border-radius:3px;padding:0 5px;margin:1px;font-size:11px">' . esc_html( $label ) . '</span>';
+	/**
+	 * conversation_id when present. Otherwise user{id}_{day} or guest{hash}_{day}.
+	 */
+	private static function session_id( $conversation, $user_id, $visitor, $day ) {
+		$conversation = self::safe_token( $conversation, 40 );
+		if ( '' !== $conversation ) {
+			return $conversation;
 		}
-		return $out;
-	}
-
-	private static function who( $row ) {
-		if ( (int) $row->user_id ) {
-			$u = get_userdata( (int) $row->user_id );
-			return $u ? $u->user_email : '#' . (int) $row->user_id;
+		$day = self::safe_token( $day, 10 );
+		if ( (int) $user_id ) {
+			return 'user' . (int) $user_id . '_' . $day;
 		}
-		return 'زائر ' . $row->visitor;
+		$visitor = self::safe_token( $visitor, 12 );
+		return 'guest' . ( '' !== $visitor ? $visitor : 'unknown' ) . '_' . $day;
 	}
 
-	public static function render() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+	private static function safe_token( $value, $max ) {
+		$value = preg_replace( '/[^A-Za-z0-9_\-]/', '', (string) $value );
+		return substr( $value, 0, $max );
+	}
+
+	private static function store( array $record ) {
+		if ( ! self::ensure_dir() ) {
 			return;
 		}
+		$lock = self::lock();
+		if ( ! $lock ) {
+			return;
+		}
+		$path = self::target_path( $record['session'] );
+		$fh   = fopen( $path, 'ab' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		if ( $fh ) {
+			$stat = fstat( $fh );
+			if ( $stat && 0 === (int) $stat['size'] ) {
+				fwrite( $fh, self::header( $record ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+			}
+			fwrite( $fh, self::block( $record ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+			fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		}
+		self::unlock( $lock );
+	}
+
+	/** Pending file for this session, or a new one when the previous file was renamed to done. */
+	private static function target_path( $session ) {
+		$safe    = self::safe_token( $session, 80 );
+		$matches = glob( self::dir() . '/' . $safe . '__*__pending.md' );
+		if ( is_array( $matches ) && $matches ) {
+			sort( $matches, SORT_STRING );
+			return $matches[ count( $matches ) - 1 ];
+		}
+		return self::dir() . '/' . $safe . '__' . gmdate( 'Y-m-d_His' ) . '__pending.md';
+	}
+
+	private static function header( array $record ) {
+		return '# BookApp AI chat' . "\n"
+			. 'session: ' . $record['session'] . "\n"
+			. 'started: ' . $record['created_at'] . " UTC\n\n";
+	}
+
+	private static function block( array $record ) {
+		$who = (int) $record['user_id'] ? 'user #' . (int) $record['user_id'] : 'guest ' . $record['visitor'];
+		$out = "---\n"
+			. 'time: ' . $record['created_at'] . " UTC\n"
+			. 'who: ' . $who . "\n"
+			. 'source: ' . $record['source'] . ' · lang: ' . $record['lang'] . ' · kind: ' . $record['kind'] . ' · status: ' . $record['status'] . "\n"
+			. 'flags: ' . ( '' !== $record['flags'] ? $record['flags'] : '-' ) . "\n";
+		if ( '' !== $record['error_code'] ) {
+			$out .= 'error: ' . $record['error_code'] . "\n";
+		}
+		if ( '' !== $record['provider_error'] ) {
+			$out .= 'provider: ' . $record['provider_error'] . "\n";
+		}
+		$out .= 'duration_ms: ' . (int) $record['duration_ms']
+			. ' · rounds: ' . (int) $record['rounds']
+			. ' · tokens: ' . (int) $record['tokens']
+			. ' · products: ' . (int) $record['products'] . "\n";
+		if ( '' !== $record['model'] ) {
+			$out .= 'model: ' . $record['model'] . "\n";
+		}
+		if ( '' !== $record['actions'] ) {
+			$out .= 'actions: ' . $record['actions'] . "\n";
+		}
+		$out .= "\nquestion:\n" . $record['message'] . "\n\nreply:\n" . $record['reply'] . "\n\n";
+		$out .= self::tools_text( $record['tools'] );
+		return $out . "\n";
+	}
+
+	private static function tools_text( $tools ) {
+		if ( is_string( $tools ) ) {
+			$decoded = json_decode( $tools, true );
+			$tools   = is_array( $decoded ) ? $decoded : array();
+		}
+		if ( ! is_array( $tools ) || ! $tools ) {
+			return "tools: -\n";
+		}
+		$lines = "tools:\n";
+		foreach ( $tools as $tool ) {
+			if ( ! is_array( $tool ) ) {
+				continue;
+			}
+			$name   = isset( $tool['name'] ) ? $tool['name'] : '?';
+			$ms     = isset( $tool['ms'] ) ? (int) $tool['ms'] : 0;
+			$args   = isset( $tool['args'] ) ? $tool['args'] : '';
+			$result = isset( $tool['result'] ) ? wp_json_encode( $tool['result'], JSON_UNESCAPED_UNICODE ) : '';
+			$lines .= '- ' . $name . ' (' . $ms . "ms)\n  args: " . $args . "\n  result: " . $result . "\n";
+		}
+		return $lines;
+	}
+
+	private static function ensure_dir() {
+		$dir = self::dir();
+		if ( ! is_dir( $dir ) && ! wp_mkdir_p( $dir ) ) {
+			return false;
+		}
+		$ht = $dir . '/.htaccess';
+		if ( ! file_exists( $ht ) ) {
+			file_put_contents( $ht, "Require all denied\nDeny from all\nOptions -Indexes\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		}
+		$index = $dir . '/index.php';
+		if ( ! file_exists( $index ) ) {
+			file_put_contents( $index, "<?php\n// Silence is golden.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		}
+		return true;
+	}
+
+	private static function lock() {
+		$fh = fopen( self::dir() . '/.write.lock', 'cb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		if ( ! $fh || ! flock( $fh, LOCK_EX ) ) {
+			if ( $fh ) {
+				fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			}
+			return null;
+		}
+		return $fh;
+	}
+
+	private static function unlock( $fh ) {
+		flock( $fh, LOCK_UN );
+		fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+	}
+
+	public static function cleanup() {
+		$dir = self::dir();
+		if ( ! is_dir( $dir ) ) {
+			return;
+		}
+		$cutoff = time() - self::RETENTION_DAYS * DAY_IN_SECONDS;
+		$files  = glob( $dir . '/*.md' );
+		if ( ! is_array( $files ) ) {
+			return;
+		}
+		foreach ( $files as $file ) {
+			$started = self::started_unix( basename( $file ) );
+			if ( null !== $started && $started < $cutoff ) {
+				unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+			}
+		}
+	}
+
+	/** Session start from the filename, UTC. Null when the name is not one of ours. */
+	private static function started_unix( $basename ) {
+		if ( ! preg_match( '/__(\d{4}-\d{2}-\d{2})_(\d{6})__(?:pending|done)\.md$/', $basename, $m ) ) {
+			return null;
+		}
+		$stamp = $m[1] . ' ' . substr( $m[2], 0, 2 ) . ':' . substr( $m[2], 2, 2 ) . ':' . substr( $m[2], 4, 2 );
+		$dt    = DateTime::createFromFormat( 'Y-m-d H:i:s', $stamp, new DateTimeZone( 'UTC' ) );
+		return $dt ? $dt->getTimestamp() : null;
+	}
+
+	/* ---------- one-time move off the database ---------- */
+
+	public static function maybe_migrate() {
+		if ( '1' === (string) get_option( self::FILES_OPT, '' ) ) {
+			return;
+		}
+		if ( ! self::ensure_dir() ) {
+			return;
+		}
+		$lock = self::lock();
+		if ( ! $lock ) {
+			return;
+		}
+		if ( '1' === (string) get_option( self::FILES_OPT, '' ) ) {
+			self::unlock( $lock );
+			return;
+		}
+		if ( self::migrate_table() ) {
+			update_option( self::FILES_OPT, '1', false );
+			delete_option( self::DB_OPT );
+		}
+		self::unlock( $lock );
+	}
+
+	/**
+	 * Copy wp_bookapp_chat_log into pending session files, then drop the table.
+	 * Returns false when the copy did not finish, so the next request retries.
+	 */
+	private static function migrate_table() {
 		global $wpdb;
-		$table = self::table();
-		$base  = admin_url( 'admin.php?page=' . self::PAGE );
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		$conv = isset( $_GET['conv'] ) ? preg_replace( '/[^A-Za-z0-9_\-]/', '', wp_unslash( $_GET['conv'] ) ) : '';
-		$id   = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0;
-
-		echo '<div class="wrap" dir="rtl"><h1>سجل الشات</h1>';
-		if ( ! self::enabled() ) {
-			echo '<div class="notice notice-warning"><p>تسجيل الشات مقفول. شغّله من «AI Setting».</p></div>';
+		$table = $wpdb->prefix . 'bookapp_chat_log';
+		if ( ! preg_match( '/^[A-Za-z0-9_]+$/', $table ) ) {
+			return false;
+		}
+		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		if ( $found !== $table ) {
+			return true;
+		}
+		$rows = $wpdb->get_results( "SELECT * FROM {$table} ORDER BY id ASC", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( ! is_array( $rows ) ) {
+			return false;
 		}
 
-		if ( $conv || $id ) {
-			$rows = $conv
-				? $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE conversation_id = %s ORDER BY id ASC LIMIT 200", $conv ) ) // phpcs:ignore WordPress.DB
-				: $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ) ); // phpcs:ignore WordPress.DB
-			echo '<p><a href="' . esc_url( $base ) . '">← رجوع للسجل</a></p>';
-			if ( $conv ) {
-				echo '<p>محادثة <code>' . esc_html( $conv ) . '</code></p>';
-			}
-			foreach ( $rows as $row ) {
-				self::render_detail( $row );
-			}
-			if ( ! $rows ) {
-				echo '<p>مفيش حاجة.</p>';
-			}
-			echo '</div>';
-			return;
-		}
-
-		$problems = ! empty( $_GET['problems'] );
-		$search   = isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : '';
-		$who      = isset( $_GET['who'] ) ? sanitize_text_field( wp_unslash( $_GET['who'] ) ) : '';
-		$paged    = isset( $_GET['paged'] ) ? max( 1, absint( $_GET['paged'] ) ) : 1;
-		// phpcs:enable
-
-		$where = array( '1=1' );
-		$args  = array();
-		if ( $problems ) {
-			$where[] = "flags <> ''";
-		}
-		if ( '' !== $search ) {
-			$like    = '%' . $wpdb->esc_like( $search ) . '%';
-			$where[] = '(message LIKE %s OR reply LIKE %s OR tools LIKE %s OR error_code LIKE %s)';
-			array_push( $args, $like, $like, $like, $like );
-		}
-		if ( '' !== $who ) {
-			$user = is_email( $who ) ? get_user_by( 'email', $who ) : ( ctype_digit( $who ) ? get_userdata( (int) $who ) : false );
-			if ( $user ) {
-				$where[] = 'user_id = %d';
-				$args[]  = $user->ID;
-			} else {
-				$where[] = 'visitor = %s';
-				$args[]  = $who;
-			}
-		}
-		$sql_where = implode( ' AND ', $where );
-		$count_sql = "SELECT COUNT(*) FROM {$table} WHERE {$sql_where}";
-		$list_sql  = "SELECT id, created_at, conversation_id, user_id, visitor, source, lang, kind, status, error_code, flags, message, reply, products, rounds, tokens, duration_ms FROM {$table} WHERE {$sql_where} ORDER BY id DESC LIMIT %d OFFSET %d";
-		$total     = (int) ( $args ? $wpdb->get_var( $wpdb->prepare( $count_sql, $args ) ) : $wpdb->get_var( $count_sql ) ); // phpcs:ignore WordPress.DB
-		$rows      = $wpdb->get_results( $wpdb->prepare( $list_sql, array_merge( $args, array( self::PER_PAGE, ( $paged - 1 ) * self::PER_PAGE ) ) ) ); // phpcs:ignore WordPress.DB
-
-		$since = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
-		$day   = $wpdb->get_row( $wpdb->prepare( "SELECT COUNT(*) AS n, SUM(flags <> '') AS bad, SUM(status = 'error') AS err, AVG(duration_ms) AS ms, SUM(tokens) AS tok FROM {$table} WHERE created_at >= %s", $since ) ); // phpcs:ignore WordPress.DB
-		if ( $day ) {
-			printf(
-				'<p>آخر 24 ساعة: <b>%d</b> رسالة، <b>%d</b> فيها مشكلة، <b>%d</b> خطأ، متوسط الرد <b>%s</b> ثانية، <b>%s</b> توكن.</p>',
-				(int) $day->n,
-				(int) $day->bad,
-				(int) $day->err,
-				esc_html( number_format( (float) $day->ms / 1000, 1 ) ),
-				esc_html( number_format( (int) $day->tok ) )
-			);
-		}
-
-		echo '<form method="get" style="margin:10px 0"><input type="hidden" name="page" value="' . esc_attr( self::PAGE ) . '">';
-		echo '<input type="search" name="s" placeholder="بحث في الرسائل والأدوات" value="' . esc_attr( $search ) . '"> ';
-		echo '<input type="text" name="who" placeholder="إيميل / رقم يوزر / كود زائر" dir="ltr" value="' . esc_attr( $who ) . '"> ';
-		echo '<label><input type="checkbox" name="problems" value="1" ' . checked( $problems, true, false ) . '> المشاكل بس</label> ';
-		echo '<button class="button">فلترة</button></form>';
-
-		echo '<table class="widefat striped"><thead><tr><th>الوقت</th><th>مين</th><th>من</th><th>الرسالة</th><th>الرد</th><th>المشاكل</th><th>كروت</th><th>ثواني</th><th></th></tr></thead><tbody>';
+		$groups = array();
 		foreach ( $rows as $row ) {
-			$time = get_date_from_gmt( $row->created_at, 'Y-m-d H:i:s' );
-			echo '<tr>';
-			echo '<td style="white-space:nowrap">' . esc_html( $time ) . '</td>';
-			echo '<td>' . esc_html( self::who( $row ) ) . '</td>';
-			echo '<td>' . esc_html( $row->source . ' · ' . $row->lang . ( 'model' !== $row->kind ? ' · ' . $row->kind : '' ) ) . '</td>';
-			echo '<td>' . esc_html( mb_substr( $row->message, 0, 120 ) ) . '</td>';
-			echo '<td>' . esc_html( 'error' === $row->status ? $row->error_code : mb_substr( $row->reply, 0, 120 ) ) . '</td>';
-			echo '<td>' . self::flag_badges( $row->flags ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput
-			echo '<td>' . (int) $row->products . '</td>';
-			echo '<td>' . esc_html( number_format( $row->duration_ms / 1000, 1 ) ) . '</td>';
-			echo '<td style="white-space:nowrap"><a href="' . esc_url( add_query_arg( 'id', (int) $row->id, $base ) ) . '">تفاصيل</a>';
-			if ( '' !== $row->conversation_id ) {
-				echo ' · <a href="' . esc_url( add_query_arg( 'conv', $row->conversation_id, $base ) ) . '">المحادثة</a>';
-			}
-			echo '</td></tr>';
+			$day     = substr( (string) $row['created_at'], 0, 10 );
+			$session = self::session_id( $row['conversation_id'], $row['user_id'], $row['visitor'], $day );
+			$groups[ $session ][] = $row;
 		}
-		if ( ! $rows ) {
-			echo '<tr><td colspan="9">مفيش رسائل.</td></tr>';
-		}
-		echo '</tbody></table>';
 
-		$pages = (int) ceil( $total / self::PER_PAGE );
-		if ( $pages > 1 ) {
-			echo '<p>' . paginate_links( // phpcs:ignore WordPress.Security.EscapeOutput
+		$ready = 0;
+		foreach ( $groups as $session => $items ) {
+			$stamp = self::stamp_from_mysql( $items[0]['created_at'] );
+			if ( '' === $stamp ) {
+				return false;
+			}
+			$path = self::dir() . '/' . self::safe_token( $session, 80 ) . '__' . $stamp . '__pending.md';
+			if ( file_exists( $path ) && filesize( $path ) > 0 ) {
+				++$ready;
+				continue;
+			}
+			$body = self::header(
 				array(
-					'base'    => add_query_arg( 'paged', '%#%' ),
-					'format'  => '',
-					'current' => $paged,
-					'total'   => $pages,
+					'session'    => $session,
+					'created_at' => $items[0]['created_at'],
 				)
-			) . ' (' . (int) $total . ')</p>';
+			);
+			foreach ( $items as $row ) {
+				$body .= self::block( self::record_from_row( $row ) );
+			}
+			$written = file_put_contents( $path, $body, LOCK_EX ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			if ( false === $written || $written < 1 ) {
+				return false;
+			}
+			++$ready;
 		}
-		echo '<p class="description">السجل بيتمسح تلقائي بعد ' . (int) self::RETENTION_DAYS . ' يوم. الباسوردات والأكواد مش بتتسجل.</p></div>';
+		if ( $ready < count( $groups ) ) {
+			return false;
+		}
+
+		$dropped = $wpdb->query( "DROP TABLE {$table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return false !== $dropped;
 	}
 
-	private static function render_detail( $row ) {
-		$tools = json_decode( (string) $row->tools, true );
-		echo '<div style="background:#fff;border:1px solid #c3c4c7;padding:12px;margin:12px 0">';
-		echo '<p><b>' . esc_html( get_date_from_gmt( $row->created_at, 'Y-m-d H:i:s' ) ) . '</b> — ' . esc_html( self::who( $row ) ) . ' — ' . esc_html( $row->source . ' · ' . $row->lang . ' · ' . $row->kind ) . ' ' . self::flag_badges( $row->flags ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput
-		echo '<p><b>العميل:</b><br>' . nl2br( esc_html( $row->message ) ) . '</p>';
-		if ( 'error' === $row->status ) {
-			echo '<p style="color:#d63638"><b>خطأ:</b> <code>' . esc_html( $row->error_code ) . '</code></p>';
-		}
-		echo '<p><b>الرد:</b><br>' . nl2br( esc_html( $row->reply ) ) . '</p>';
-		if ( '' !== $row->provider_error ) {
-			echo '<p style="color:#d63638"><b>مزوّد الـ AI:</b> <code dir="ltr">' . esc_html( $row->provider_error ) . '</code></p>';
-		}
-		if ( is_array( $tools ) && $tools ) {
-			echo '<table class="widefat" dir="ltr" style="margin:8px 0"><thead><tr><th>tool</th><th>args</th><th>result</th><th>ms</th></tr></thead><tbody>';
-			foreach ( $tools as $t ) {
-				echo '<tr><td><code>' . esc_html( $t['name'] ) . '</code></td><td><code>' . esc_html( $t['args'] ) . '</code></td><td><code>' . esc_html( wp_json_encode( $t['result'], JSON_UNESCAPED_UNICODE ) ) . '</code></td><td>' . (int) $t['ms'] . '</td></tr>';
-			}
-			echo '</tbody></table>';
-		}
-		printf(
-			'<p class="description" dir="ltr">id %d · model %s · rounds %d · tokens %d · %d cards · actions %s · %d ms · conversation %s</p>',
-			(int) $row->id,
-			esc_html( $row->model ),
-			(int) $row->rounds,
-			(int) $row->tokens,
-			(int) $row->products,
-			esc_html( '' !== $row->actions ? $row->actions : '-' ),
-			(int) $row->duration_ms,
-			esc_html( '' !== $row->conversation_id ? $row->conversation_id : '-' )
+	private static function record_from_row( array $row ) {
+		return array(
+			'session'        => '',
+			'created_at'     => (string) $row['created_at'],
+			'user_id'        => (int) $row['user_id'],
+			'visitor'        => (string) $row['visitor'],
+			'source'         => (string) $row['source'],
+			'lang'           => (string) $row['lang'],
+			'kind'           => (string) $row['kind'],
+			'status'         => (string) $row['status'],
+			'error_code'     => (string) $row['error_code'],
+			'flags'          => (string) $row['flags'],
+			'message'        => (string) $row['message'],
+			'reply'          => (string) $row['reply'],
+			'tools'          => (string) $row['tools'],
+			'products'       => (int) $row['products'],
+			'actions'        => (string) $row['actions'],
+			'rounds'         => (int) $row['rounds'],
+			'tokens'         => (int) $row['tokens'],
+			'model'          => (string) $row['model'],
+			'provider_error' => (string) $row['provider_error'],
+			'duration_ms'    => (int) $row['duration_ms'],
 		);
-		echo '</div>';
+	}
+
+	private static function stamp_from_mysql( $mysql ) {
+		$dt = DateTime::createFromFormat( 'Y-m-d H:i:s', (string) $mysql, new DateTimeZone( 'UTC' ) );
+		return $dt ? $dt->format( 'Y-m-d_His' ) : '';
 	}
 }
