@@ -467,6 +467,7 @@ class BookApp_API_AI_Chat {
 			. "- لو قال «أكتر حاجة مميزة» من غير ما يحدد (كتاب/تصنيف/عرض) اسأله يقصد إيه، أو اعتبرها أشهر الكتب ونادِ popular_books. «أكتر كتاب مميز/أشهر/الأفضل/الأكثر مبيعًا» → popular_books (limit=1 لو طلب كتاب واحد).\n"
 			. "- لو العميل سأل عن أشهر كتاب أو الأكثر مبيعًا أو الأكثر طلبًا، استخدم popular_books (limit = 1 لو سأل عن كتاب واحد). الشهرة محسوبة من المبيعات والإضافة للمفضلة في المتجر.\n"
 			. "- لو العميل طلب اقتراحات («اقترح لي» أو «إيه تاني ممكن يعجبني») نادِ recommend_books. لو بيتكلم عن كتاب معيّن بيحبه («اقترح كتب زي كتاب كذا») هات الـ id بتاعه من search_books وابعته كـ like_id. من غير كتاب معيّن الاقتراح شخصي ومحتاج تسجيل دخول: لو رجعت login_required قل له يسجّل دخوله، ولو no_history اعرض له popular_books كبديل وقل إنه الأكثر رواجًا. لا تقترح كتبًا من عندك.\n"
+			. "- «كتب تانية» أو «هات 6 تانيين» بعد كتب كاتب أو قسم أو مكتبة: نادِ search_books بنفس author_id أو category_id أو brand_id (هات الـ id بـ list_terms)، مش recommend_books ولا queries.\n"
 			. "- تسجيل الدخول وتغيير كلمة المرور بيتموا كمحادثة داخل الشات والسيرفر هو اللي بيتولى الخطوات: لو العميل عاوز يدخل نادِ request_login وقل له يكتب اسم المستخدم أو الإيميل (جملة قصيرة) وبعدها السيرفر بيطلب الباسورد. لو عاوز يغيّر كلمة المرور نادِ request_password_change. لو نسي الباسورد قل له يكتب «نسيت الباسورد». ما تكررش أي باسورد أو كود يظهر في المحادثة. عرض البيانات بـ get_profile وتعديل الاسم أو الموبايل أو العنوان بـ update_profile بعد ما العميل يذكر القيم الجديدة. الإيميل ما يتغيرش من الشات.\n"
 			. "- الشكاوى: اسأل العميل عن تفاصيل المشكلة (ورقم الطلب لو في)، ولخّصها له واستأذنه قبل الإرسال، وبعد موافقته نادِ submit_complaint. لو مش مسجّل دخول نادِ request_login الأول. لو رجعت received قل له إن الشكوى وصلت للفريق وهيتواصلوا معاه. ما تعدش بوقت أو بحل.\n"
 			. "- أي سؤال عن المتجر نفسه (من نحن، اتصل بنا، الاسترجاع، الخصوصية، الشروط، الأسئلة الشائعة، الشحن كسياسة) أو معلومة من مقالات الموقع: لازم تنادي store_info بـ q = سؤال العميل قبل الرد (البحث في عنوان ومحتوى الصفحات والمقالات عبر Algolia). جاوب من matches فقط. لو المقطع ناقص نادِ store_info بالـ id. السؤال الإنجليزي عن سياسة المتجر (refund, privacy, shipping, terms) برضه store_info؛ البحث بيلاقي الصفحة العربية. ممنوع تجاوب عن المتجر من معرفتك العامة. وإن ما لقيتش المعلومة قل إنها مش متاحة ولا تخمّن.\n"
@@ -542,12 +543,23 @@ class BookApp_API_AI_Chat {
 				if ( $shown ) {
 					$out[] = array(
 						'role'    => 'system',
-						'content' => 'الكروت اللي ظهرت للعميل مع الرد السابق: ' . implode( ' | ', $shown ),
+						'content' => 'الكروت اللي ظهرت للعميل مع الرد السابق: ' . implode( ' | ', $shown ) . self::shared_author_note( $item['product_ids'] ),
 					);
 				}
 			}
 		}
 		return $out;
+	}
+
+	/** The model only sees titles, so it guesses ids: give it the author the shown cards share. */
+	private static function shared_author_note( $ids ) {
+		$shared = null;
+		foreach ( array_slice( array_map( 'absint', (array) $ids ), 0, self::MAX_CARDS ) as $id ) {
+			$terms  = taxonomy_exists( 'pa_writer' ) ? get_the_terms( $id, 'pa_writer' ) : array();
+			$found  = is_array( $terms ) ? wp_list_pluck( $terms, 'term_id' ) : array();
+			$shared = null === $shared ? $found : array_intersect( $shared, $found );
+		}
+		return $shared ? ' | كلهم للمؤلف author_id=' . (int) reset( $shared ) : '';
 	}
 
 	private static function tools() {
@@ -1432,7 +1444,7 @@ class BookApp_API_AI_Chat {
 			if ( ! self::product( $like_id ) ) {
 				return array( 'error' => 'book_not_available' );
 			}
-			$skip = implode( ',', array_map( 'absint', array_unique( array_merge( array( $like_id ), $mine ) ) ) );
+			$skip = implode( ',', array_map( 'absint', array_unique( array_merge( array( $like_id ), $mine, self::$skip ) ) ) );
 			$ids  = array_map(
 				'intval',
 				$wpdb->get_col( // phpcs:ignore WordPress.DB
@@ -1481,7 +1493,7 @@ class BookApp_API_AI_Chat {
 						$neighbor
 					)
 				);
-				$ids = array_values( array_unique( array_merge( $ids, array_map( 'intval', $extra ) ) ) );
+				$ids = array_values( array_unique( array_merge( $ids, array_diff( array_map( 'intval', $extra ), self::$skip ) ) ) );
 				if ( count( $ids ) >= $limit ) {
 					break;
 				}
