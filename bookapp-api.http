@@ -957,6 +957,7 @@ Content-Type: application/json
 # v1.22.1: browse.url = category/brand/author/publisher archive (or product search); web chat.js renders «عرض كل النتائج».
 # v1.22.2: store_info q= searches Algolia pages index (title+body); matches[] with snippets. Full page with id.
 # v1.22.3: English store-policy questions map to the Arabic page before search; guide questions use store_info; a Markdown link no longer wipes the reply.
+# v1.23.1: a named book is searched by its title alone; price/publisher lines leave the reply together with their numbered line. Same response shape.
 ### AI chat - refund policy via page search (store_info q)
 POST {{bookapp}}/ai/chat
 Authorization: Bearer {{aiToken}}

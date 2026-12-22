@@ -418,7 +418,8 @@ class BookApp_API_AI_Chat {
 
 	/** The cards already list the books: drop numbered lines the model repeats in the text. */
 	private static function without_list( $text ) {
-		$short = preg_replace( '/^\s*[0-9\x{0660}-\x{0669}]+\s*[.)\-].*$/mu', '', $text );
+		// Each numbered line goes with its detail lines (indented or bulleted), or price and publisher are left orphaned.
+		$short = preg_replace( '/^[ \t]*[0-9\x{0660}-\x{0669}]+[ \t]*[.)\-].*(?:\R+(?:[ \t]+|[-•])(?![ \t]*[0-9\x{0660}-\x{0669}]).*)*/mu', '', $text );
 		$short = trim( preg_replace( '/\n{2,}/', "\n", (string) $short ) );
 		return '' === $short ? $text : $short;
 	}
@@ -931,6 +932,11 @@ class BookApp_API_AI_Chat {
 			}
 		}
 		$phrases = array_slice( array_values( array_unique( array_filter( array_map( 'sanitize_text_field', $phrases ) ) ) ), 0, self::MAX_QUERIES );
+		$wanted  = isset( $args['title'] ) && is_string( $args['title'] ) ? sanitize_text_field( $args['title'] ) : '';
+		// A named book is searched by its name alone: other phrases (the author) can push it out of the results.
+		if ( '' !== $wanted ) {
+			$phrases = array( $wanted );
+		}
 		if ( ! $phrases ) {
 			$phrases = array( '' ); // Browse with filters only.
 		}
@@ -1011,7 +1017,6 @@ class BookApp_API_AI_Chat {
 
 		// The customer named one specific book: show only real title matches.
 		// A near-miss (same word, different book) must never be sold as "found".
-		$wanted = isset( $args['title'] ) && is_string( $args['title'] ) ? sanitize_text_field( $args['title'] ) : '';
 		if ( '' !== $wanted ) {
 			$tokens  = self::title_tokens( $wanted );
 			$matched = array();
