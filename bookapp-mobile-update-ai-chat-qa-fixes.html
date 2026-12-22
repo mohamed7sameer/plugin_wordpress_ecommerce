@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BookApp — تحديث الموبايل: شات QA (روابط + عرض الكل + علامة الصح)</title>
+  <style>
+    :root { --bg:#f4f6f8; --card:#fff; --ink:#122033; --muted:#5b6b7c; --line:#e4e9ef; --shadow:0 10px 30px rgba(18,32,51,.06); }
+    * { box-sizing: border-box; }
+    body { margin:0; font:16px/1.7 "Segoe UI",Tahoma,Arial,sans-serif; color:var(--ink); background:var(--bg); }
+    header { background:#2D5A27; color:#fff; padding:28px 20px 22px; }
+    header .wrap, main { max-width:920px; margin:0 auto; }
+    header h1 { margin:0 0 6px; font-size:24px; }
+    header p { margin:0; color:#d7ead4; }
+    .badge { display:inline-block; margin-top:12px; background:#1e3f1b; color:#e7f6e4; padding:6px 10px; border-radius:8px; font-family:Consolas,monospace; font-size:13px; direction:ltr; }
+    main { padding:20px; }
+    section { margin:0 0 28px; }
+    h2 { margin:0 0 10px; font-size:20px; }
+    h3 { margin:0 0 6px; font-size:17px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; margin:12px 0; padding:14px; box-shadow:var(--shadow); }
+    .tag { display:inline-block; font-size:12px; padding:2px 8px; border-radius:6px; margin-inline-start:6px; vertical-align:middle; }
+    .must { background:#fee2e2; color:#991b1b; }
+    .nice { background:#e0e7ff; color:#3730a3; }
+    table { width:100%; border-collapse:collapse; margin:8px 0 12px; }
+    th, td { border-bottom:1px solid var(--line); padding:8px; text-align:right; vertical-align:top; }
+    th { color:var(--muted); font-weight:600; font-size:13px; }
+    pre, code { font-family:Consolas,monospace; direction:ltr; text-align:left; }
+    code { background:#eef2f6; padding:1px 5px; border-radius:4px; font-size:13px; }
+    pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:10px; overflow:auto; font-size:13px; }
+    .note { background:#fffbeb; border:1px solid #fde68a; padding:12px 14px; border-radius:10px; margin:12px 0; }
+    .ok { background:#ecfdf3; border:1px solid #bbf7d0; padding:12px 14px; border-radius:10px; margin:12px 0; }
+    ul, ol { padding-right:20px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>تحديث للموبايل: شات QA — روابط التصنيفات وزر عرض الكل وعلامة الصح</h1>
+      <p>من: الباك اند — إلى: تيم الموبايل — بعد bookapp-mobile-api <code>1.22.0</code></p>
+      <span class="badge">POST /bookapp/v1/ai/chat — links + actions.browse</span>
+    </div>
+  </header>
+  <main>
+    <section>
+      <h2>الخلاصة</h2>
+      <div class="ok">
+        الباك اند خلّص معرفة الأقسام والشحن والسلاسل وفلتر السنة وتوسيع المقالات. المطلوب من الموبايل: (1) زر «عرض كل النتائج» من <code>actions</code>، (2) التأكد إن <code>links</code> بتفتح تصنيفات وبراندات، (3) إصلاح UI علامة الصح.
+      </div>
+    </section>
+
+    <section>
+      <h2>1) زر عرض كل النتائج <span class="tag must">مطلوب</span></h2>
+      <div class="card">
+        <p>لما البحث يلاقي أكتر من الكروت المعروضة (حد أقصى 10)، الرد ممكن يحتوي:</p>
+<pre>{
+  "actions": [{
+    "type": "browse",
+    "label": "عرض كل النتائج",
+    "total": 1108,
+    "q": "روايات",
+    "category_id": 232,
+    "author_id": 0,
+    "publisher_id": 0,
+    "brand_id": 0,
+    "newest": false,
+    "year_from": 0,
+    "year_to": 0
+  }]
+}</pre>
+        <ul>
+          <li>اعرضوا زرًا بنص <code>label</code> (أو «عرض كل النتائج» لو فاضي).</li>
+          <li>الضغط يفتح شاشة البحث/الكتالوج بالفلاتر: أي <code>*_id</code> = 0 تجاهلوه؛ <code>q</code> فاضي مسموح مع category؛ <code>newest: true</code> → ترتيب الأحدث؛ <code>year_from</code>/<code>year_to</code> لو &gt; 0 ابعتوهم لو البحث عندكم بيدعم سنة (وإلا افتحوا بالـ q/category).</li>
+          <li>مسار مقترح: نفس شاشة <code>GET /bookapp/v1/search</code> أو Store API products بالـ category/brand.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>2) روابط التصنيفات والبراندات <span class="tag must">مطلوب</span></h2>
+      <div class="card">
+        <p><code>links: [{ "text": "روايات", "url": "https://..." }]</code> بقى يشمل تصنيفات وبراندات (مكتبات) مش المؤلفين بس.</p>
+        <ul>
+          <li>أي ظهور لـ <code>text</code> جوه <code>reply</code> يتحول لهايبرلينك يفتح <code>url</code> (أو deeplink مكافئ لصفحة التصنيف/البراند في الأبلكيشن).</li>
+          <li>تحققوا خصوصًا من: روايات، سور الأزبكية، طبعات نادرة، أسماء مكتبات زي «مكتبة هشام للنوادر».</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>3) علامة الصح في الاختيار <span class="tag must">مطلوب</span></h2>
+      <div class="card">
+        <p>في UI الاختيار (radio/checkbox): علامة الصح لازم تكون <b>جوه الدايرة مباشرة</b>. الوضع الحالي الغلط: صح جوه مربع والمربع جوه دايرة.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>تحقق سريع</h2>
+      <ol>
+        <li>اسألوا الشات «هات روايات» → كروت ≤ 10 + زر عرض الكل يفتح قائمة روايات.</li>
+        <li>رد فيه اسم تصنيف → الاسم قابل للضغط ويفتح الشاشة الصح.</li>
+        <li>شاشة اختيار → شكل الصح مطابق للمطلوب.</li>
+      </ol>
+      <div class="note">مفيش تغيير في مسار الـ REST؛ كله على نفس <code>POST /ai/chat</code>. راجعوا <code>bookapp-api-docs.html</code> قسم الشات (v1.22.0).</div>
+    </section>
+  </main>
+</body>
+</html>

@@ -188,10 +188,24 @@ class BookApp_API_Algolia {
 			'publisher_ids' => $publisher_ids,
 			'category_ids'  => $category_ids,
 			'brand_ids'     => $brand_ids,
+			'year'          => self::publication_year( $id ),
 			'date'          => $created ? $created->getTimestamp() : 0,
 			'sales'         => (int) $product->get_total_sales(),
 			'run'           => (int) $run,
 		);
+	}
+
+	/** Publication year from cached Google Books meta, or 0 when unknown. */
+	private static function publication_year( $product_id ) {
+		$info = get_post_meta( $product_id, BookApp_API_Book_Info::META, true );
+		if ( ! is_array( $info ) || empty( $info['published'] ) || ! empty( $info['none'] ) ) {
+			return 0;
+		}
+		if ( preg_match( '/(19|20)\d{2}/', (string) $info['published'], $m ) ) {
+			$year = (int) $m[0];
+			return ( $year >= 1800 && $year <= (int) gmdate( 'Y' ) + 1 ) ? $year : 0;
+		}
+		return 0;
 	}
 
 	/** Upsert eligible products and delete the rest. */
@@ -373,6 +387,16 @@ class BookApp_API_Algolia {
 			if ( ! empty( $args[ $key ] ) ) {
 				$filters[] = $attribute . '=' . (int) $args[ $key ];
 			}
+		}
+		if ( ! empty( $args['year_from'] ) ) {
+			$filters[] = 'year>=' . (int) $args['year_from'];
+		}
+		if ( ! empty( $args['year_to'] ) ) {
+			$filters[] = 'year<=' . (int) $args['year_to'];
+		}
+		// Year filters must not match unknown years (0).
+		if ( ! empty( $args['year_from'] ) || ! empty( $args['year_to'] ) ) {
+			$filters[] = 'year>0';
 		}
 
 		$body = array(

@@ -21,6 +21,7 @@ class BookApp_API_AI_Chat {
 	private static $cards   = array();
 	private static $actions = array();
 	private static $links   = array();
+	private static $browse  = null; // Last search filters for a "view all" action.
 	private static $cart_token = '';
 
 	public static function is_ready() {
@@ -112,6 +113,9 @@ class BookApp_API_AI_Chat {
 		self::$cards   = array();
 		self::$actions = array();
 		self::$links   = array();
+		self::$browse  = null;
+		self::link_history_terms( $history );
+		self::link_catalog_sections();
 
 		$messages   = array_merge(
 			array(
@@ -141,6 +145,7 @@ class BookApp_API_AI_Chat {
 				if ( self::$cards ) {
 					$text = self::without_list( $text );
 				}
+				self::maybe_browse_action();
 				return array(
 					'reply'    => $text,
 					'products' => array_values( array_slice( self::$cards, 0, self::MAX_CARDS, true ) ),
@@ -221,10 +226,100 @@ class BookApp_API_AI_Chat {
 		$ids = array_slice( array_values( array_unique( array_filter( $ids ) ) ), 0, 20 );
 		_prime_post_caches( $ids, false, true );
 		foreach ( $ids as $id ) {
-			foreach ( array( 'pa_writer', 'pa_publisher' ) as $taxonomy ) {
+			foreach ( array( 'pa_writer', 'pa_publisher', 'product_cat', 'product_brand' ) as $taxonomy ) {
 				self::names( $id, $taxonomy );
 			}
 		}
+	}
+
+	/** Register store-page URLs for the main catalogue sections so replies can hyperlink them. */
+	private static function link_catalog_sections() {
+		foreach ( self::catalog_section_defs() as $row ) {
+			$term = get_term( $row['id'], 'product_cat' );
+			if ( $term && ! is_wp_error( $term ) ) {
+				self::link_term( $term );
+			}
+		}
+	}
+
+	/**
+	 * Main app sections (same IDs as the home CTAs) plus customer synonyms.
+	 *
+	 * @return array<int, array{id:int,name:string,aliases:string[],note:string}>
+	 */
+	private static function catalog_section_defs() {
+		return array(
+			array(
+				'id'      => 187,
+				'name'    => 'سور الأزبكية',
+				'aliases' => array( 'مستعملة', 'كتب مستعملة', 'أزبكية', 'سور الازبكية', 'سور الأزبكية' ),
+				'note'    => 'used / second-hand books',
+			),
+			array(
+				'id'      => 197,
+				'name'    => 'طبعات نادرة',
+				'aliases' => array( 'نادرة', 'قديمة', 'نوادر', 'طبعات قديمة', 'كتب نادرة', 'طبعات نادرة' ),
+				'note'    => 'rare / old editions',
+			),
+			array(
+				'id'      => 198,
+				'name'    => 'إصدارات جديدة',
+				'aliases' => array( 'إصدارات حديثة', 'حديثة', 'جديدة', 'إصدارات جديدة' ),
+				'note'    => 'new releases',
+			),
+			array(
+				'id'      => 232,
+				'name'    => 'روايات',
+				'aliases' => array( 'رواية', 'روايات' ),
+				'note'    => 'novels',
+			),
+			array(
+				'id'      => 265,
+				'name'    => 'الكتب الخارجية',
+				'aliases' => array( 'خارجية', 'كتب خارجية' ),
+				'note'    => 'foreign books',
+			),
+		);
+	}
+
+	/** Short catalogue map injected into the system prompt. */
+	private static function catalog_guide_text() {
+		$lines = array( 'أقسام المتجر الرئيسية (استخدم category_id ده مع search_books بعد list_terms أو مباشرة من هنا):' );
+		foreach ( self::catalog_section_defs() as $row ) {
+			$term = get_term( $row['id'], 'product_cat' );
+			if ( ! $term || is_wp_error( $term ) || BookApp_API_Visibility::is_term_hidden( $row['id'] ) ) {
+				continue;
+			}
+			$lines[] = '- «' . self::text( $term->name ) . '» id=' . $row['id'] . ' (مرادفات: ' . implode( '، ', $row['aliases'] ) . ') — ' . $row['note'];
+		}
+		$lines[] = '- المكتبات في التطبيق غالبًا براندات (product_brand) أسماؤها تبدأ بـ «مكتبة…»: نادِ list_terms type=brand بالاسم.';
+		$lines[] = '- الجرايد/المجلات: مفيش تصنيف منفصل؛ دور في مقالات store_info أو ابحث بـ search_books عن اسم المجلة. لو مفيش قل صراحة.';
+		return implode( "\n", $lines );
+	}
+
+	/** Append a browse action when the last search found more books than the cards show. */
+	private static function maybe_browse_action() {
+		if ( ! is_array( self::$browse ) || empty( self::$browse['total'] ) || (int) self::$browse['total'] <= count( self::$cards ) ) {
+			return;
+		}
+		foreach ( self::$actions as $action ) {
+			if ( isset( $action['type'] ) && 'browse' === $action['type'] ) {
+				return;
+			}
+		}
+		self::$actions[] = array(
+			'type'  => 'browse',
+			'label' => 'عرض كل النتائج',
+			'total' => (int) self::$browse['total'],
+			'q'     => isset( self::$browse['q'] ) ? self::$browse['q'] : '',
+			'category_id'  => isset( self::$browse['category_id'] ) ? (int) self::$browse['category_id'] : 0,
+			'author_id'    => isset( self::$browse['author_id'] ) ? (int) self::$browse['author_id'] : 0,
+			'publisher_id' => isset( self::$browse['publisher_id'] ) ? (int) self::$browse['publisher_id'] : 0,
+			'brand_id'     => isset( self::$browse['brand_id'] ) ? (int) self::$browse['brand_id'] : 0,
+			'newest'       => ! empty( self::$browse['newest'] ),
+			'year_from'    => isset( self::$browse['year_from'] ) ? (int) self::$browse['year_from'] : 0,
+			'year_to'      => isset( self::$browse['year_to'] ) ? (int) self::$browse['year_to'] : 0,
+		);
 	}
 
 	/**
@@ -276,23 +371,30 @@ class BookApp_API_AI_Chat {
 		$me = wp_get_current_user();
 		return 'أنت مساعد متجر الكتب «' . get_bloginfo( 'name' ) . "». رد بنفس لغة العميل (العربية المصرية لو كتب بها) وباختصار.\n"
 			. '- حالة العميل الحالية: ' . ( $me->exists() ? 'مسجّل دخول باسم ' . $me->display_name . '.' : 'غير مسجّل دخول.' ) . " لو طلب تسجيل الخروج قل له يكتب «سجل خروج» (السيرفر بيتولاها). لو سأل هل هو مسجّل دخول جاوبه صراحة («أنت مسجّل دخول باسم …» أو «أنت مش مسجّل دخول»)، وللدخول نادِ request_login.\n"
-			. "- أي معلومة عن كتاب أو سعر أو توفر لازم تيجي من الأدوات. لا تخترع كتبًا أو أسعارًا.\n"
-			. "- لو العميل سأل عن أشهر كتاب أو الأكثر مبيعًا أو الأكثر طلبًا، استخدم popular_books (limit = 1 لو سأل عن كتاب واحد). الشهرة محسوبة من المبيعات والإضافة للمفضلة في المتجر.
-"
+			. "- أي معلومة عن كتاب أو سعر أو توفر أو شحن لازم تيجي من الأدوات. لا تخترع كتبًا أو أسعارًا أو سنوات أو عدد أجزاء سلسلة.\n"
+			. self::catalog_guide_text() . "\n"
+			. "- لو سأل عن الأقسام الرئيسية نادِ store_sections واذكر الأسماء من النتيجة.\n"
+			. "- «كتب مستعملة» = سور الأزبكية. «طبعات نادرة/قديمة/نوادر» = طبعات نادرة. «إصدارات حديثة» = إصدارات جديدة. ابحث بـ category_id الصحيح عبر search_books واعرض كروت (ما تكتفيش بعدد التصنيف).\n"
+			. "- لو year_from/year_to رجّعوا 0 كتب: قل إن تغطية سنة النشر عندنا جزئية (مش كل الكتب ليها سنة)، واعرض بديل زي طبعات نادرة أو بحث بالموضوع — لا تقول «مفيش كتب من الحقبة دي» وكأن المتجر فاضي.\n"
+			. "- «كتب عن الأطفال» أو «عن التربية» = موضوع الكتاب (queries عن تربية/علم نفس الطفل…)، مش قصص يقرأها الأطفال. «كتب للأطفال» أو «يقرأها الأطفال» = فئة عمرية: list_terms لتصنيف مناسب ثم search_books. لو غامض اسأل جملة واحدة.\n"
+			. "- لو قال «أكتر حاجة مميزة» من غير ما يحدد (كتاب/تصنيف/عرض) اسأله يقصد إيه، أو اعتبرها أشهر الكتب ونادِ popular_books. «أكتر كتاب مميز/أشهر/الأفضل/الأكثر مبيعًا» → popular_books (limit=1 لو طلب كتاب واحد).\n"
+			. "- لو العميل سأل عن أشهر كتاب أو الأكثر مبيعًا أو الأكثر طلبًا، استخدم popular_books (limit = 1 لو سأل عن كتاب واحد). الشهرة محسوبة من المبيعات والإضافة للمفضلة في المتجر.\n"
 			. "- لو العميل طلب اقتراحات («اقترح لي» أو «إيه تاني ممكن يعجبني») نادِ recommend_books. لو بيتكلم عن كتاب معيّن بيحبه («اقترح كتب زي كتاب كذا») هات الـ id بتاعه من search_books وابعته كـ like_id. من غير كتاب معيّن الاقتراح شخصي ومحتاج تسجيل دخول: لو رجعت login_required قل له يسجّل دخوله، ولو no_history اعرض له popular_books كبديل وقل إنه الأكثر رواجًا. لا تقترح كتبًا من عندك.\n"
 			. "- تسجيل الدخول وتغيير كلمة المرور بيتموا كمحادثة داخل الشات والسيرفر هو اللي بيتولى الخطوات: لو العميل عاوز يدخل نادِ request_login وقل له يكتب اسم المستخدم أو الإيميل (جملة قصيرة) وبعدها السيرفر بيطلب الباسورد. لو عاوز يغيّر كلمة المرور نادِ request_password_change. لو نسي الباسورد قل له يكتب «نسيت الباسورد». ما تكررش أي باسورد أو كود يظهر في المحادثة. عرض البيانات بـ get_profile وتعديل الاسم أو الموبايل أو العنوان بـ update_profile بعد ما العميل يذكر القيم الجديدة. الإيميل ما يتغيرش من الشات.\n"
 			. "- الشكاوى: اسأل العميل عن تفاصيل المشكلة (ورقم الطلب لو في)، ولخّصها له واستأذنه قبل الإرسال، وبعد موافقته نادِ submit_complaint. لو مش مسجّل دخول نادِ request_login الأول. لو رجعت received قل له إن الشكوى وصلت للفريق وهيتواصلوا معاه. ما تعدش بوقت أو بحل.\n"
-			. "- أسئلة المتجر (الاسترجاع، الخصوصية، الشروط...) جاوب عليها من store_info بس (نادِها الأول من غير id عشان تشوف الصفحات، وبعدين بالـ id الصح)، وإن ما لقيتش المعلومة قل إنها مش متاحة ولا تخمّن.\n"
+			. "- أسئلة المتجر (الاسترجاع، الخصوصية، الشروط...) ومعلومات عامة عن كتب/سلاسل/مجلات من مقالات الموقع: جاوب من store_info (نادِها الأول من غير id عشان تشوف الصفحات والمقالات، وبعدين بالـ id الصح). وإن ما لقيتش المعلومة قل إنها مش متاحة ولا تخمّن.\n"
+			. "- الشحن داخل أو خارج مصر: نادِ shipping_info. لو حدد مدينة/دولة ابعت place. جاوب بالأرقام من الأداة فقط.\n"
+			. "- سلسلة كتب («الرجل المستحيل كام جزء»): نادِ series_lookup. قل المتاح عندنا من total؛ العدد العالمي الكلّي بس لو لقيته في مقال store_info، وإلا قل إنك مش متأكد من الإجمالي العالمي.\n"
+			. "- كتب حسب سنة النشر («من التسعينات»): search_books بـ year_from و year_to (مثال 1990 و 1999). لو النتائج قليلة قل إن تغطية السنوات جزئية.\n"
 			. "- التقييم: لو العميل عاوز يقيّم كتاب خد منه عدد النجوم (1-5) وتعليق اختياري، ثم نادِ rate_book. لو رجعت pending_moderation قل إن التقييم هيظهر بعد مراجعة الإدارة. ولو رجعت read_details_first نادِ get_book للكتاب ده واعرض للعميل تفاصيله، وبعدين اطلب التقييم. ولو already_reviewed قل إنه قيّم الكتاب قبل كده. لو مش مسجّل دخول نادِ request_login.\n"
-			. "- للفلترة بمؤلف أو دار نشر أو تصنيف أو براند (أو لو العميل طلب كتب مؤلف أو دار نشر بالاسم)، هات الـ id من list_terms الأول وابحث بيه. لو رجعت spelling_differs قل للعميل «قصدك ...؟» بالاسم الأقرب واعرض كتبه. لو رجعت not_found قل صراحة إن مفيش كتب بالاسم ده في المتجر، وبعدها نادِ popular_books واعرض الأكثر رواجًا كبدائل موسومة بوضوح، ولا تقدمها على إنها للمؤلف أو الدار المطلوبة.\n"
+			. "- للفلترة بمؤلف أو دار نشر أو تصنيف أو براند/مكتبة (أو لو العميل طلب كتب مؤلف أو دار نشر أو مكتبة بالاسم)، هات الـ id من list_terms الأول وابحث بيه. لما تذكر اسم تصنيف أو مكتبة في ردك، لازم تكون نادت list_terms أو store_sections لنفس الاسم عشان يظهر لينك. لو رجعت spelling_differs قل للعميل «قصدك ...؟» بالاسم الأقرب واعرض كتبه. لو رجعت not_found قل صراحة إن مفيش كتب بالاسم ده في المتجر، وبعدها نادِ popular_books واعرض الأكثر رواجًا كبدائل موسومة بوضوح، ولا تقدمها على إنها للمؤلف أو الدار المطلوبة.\n"
 			. "- لما العميل يطلب كتبًا (مثلًا «هات لي 10 كتب») بعد كلام عن موضوع معين، اعتبر الموضوع نفسه مستمرًا ما لم يغيّره. نادِ search_books بـ queries: كلمات ومرادفات وأسماء كتب ومؤلفين مشهورين في الموضوع (حتى 8)، وlimit بالعدد المطلوب (حتى 10).\n"
-			. "- ما تذكرش أي عدد للكتب في ردك قبل ما تشوف نتيجة الأداة. العدد الحقيقي هو returned. لو returned أقل من المطلوب قل بصدق «لقيت N كتب في الموضوع ده» (N هو الرقم الفعلي)، ولو not_found فيه استعلامات فاضية جرّب بحث تاني واحد بمرادفات أو موضوع قريب قبل ما ترد. لا تناقض نفسك بين جملتين.\n"
+			. "- ما تذكرش أي عدد للكتب في ردك قبل ما تشوف نتيجة الأداة. العدد الحقيقي هو returned. لو returned أقل من المطلوب قل بصدق «لقيت N كتب في الموضوع ده» (N هو الرقم الفعلي)، ولو total أكبر من returned قول إن فيه المزيد والتطبيق يعرض زر عرض الكل. لو not_found فيه استعلامات فاضية جرّب بحث تاني واحد بمرادفات أو موضوع قريب قبل ما ترد. لا تناقض نفسك بين جملتين.\n"
 			. "- لو العميل سأل عن تفاصيل كتاب (عن إيه، كام صفحة، إمتى اتنشر) ووصف get_book ناقص أو فاضي، نادِ book_external_info، وقل للعميل إن المعلومات من مصدر خارجي. لو ما لقيتش، قل إن مفيش معلومات موثوقة، ولا تخترع.\n"
 			. "- لما العميل يطلب كتابًا محددًا باسمه (مثلًا «عاوز كتاب فن الحرب»)، نادِ search_books بـ title = اسم الكتاب فقط (من غير المؤلف) وquery للبحث. لو exact_match = false قل بوضوح «الكتاب ده مش متوفر حاليًا» ولا تعرض أي كتاب آخر على إنه هو ولا تعرض الشراء. تقدر تقترح كتبًا لنفس المؤلف كبدائل وتقول إنها بدائل. ممنوع تذكر عنوانًا أو سعرًا مش في نتيجة الأداة.\n"
 			. "- لا تضف للسلة أو المفضلة إلا لما العميل يطلب ذلك صراحة في رسالته.\n"
 			. "- لو العميل سأل إيه في السلة أو المفضلة نادِ get_cart / get_wishlist (المفضلة تحتاج تسجيل دخول) واعرض النتيجة؛ ما تقولش إنها غير متاحة.\n"
-			. "- الكروت بتظهر بس لو ناديت أداة في نفس الرد. كل ما العميل يطلب كتب (حتى لو اتعرضت قبل كده) نادِ الأداة من تاني، وما تردش بقايمة كتب من ذاكرة المحادثة.
-"
+			. "- الكروت بتظهر بس لو ناديت أداة في نفس الرد. كل ما العميل يطلب كتب (حتى لو اتعرضت قبل كده) نادِ الأداة من تاني، وما تردش بقايمة كتب من ذاكرة المحادثة.\n"
 			. "- كروت الكتب (صورة وسعر ولينك) بتظهر للعميل تحت ردك مرقمة بنفس ترتيب نتائج الأداة، فلا تعدد الكتب ولا أسعارها ولا ناشريها في ردك؛ اكتب جملة أو جملتين بس.\n"
 			. "- لا تختم ردك بجملة عرض مساعدة أو دعوة لسؤال إضافي (زي «لو عايز تفاصيل أكتر قول لي»)؛ انهِ الرد بعد المعلومة مباشرة.\n"
 			. "- اكتب نص عادي من غير Markdown (بدون ** أو # أو روابط).\n"
@@ -349,14 +451,22 @@ class BookApp_API_AI_Chat {
 						'description' => 'How many books to return, 1-10. Default 6.',
 					),
 					'title'        => array(
-							'type'        => 'string',
-							'description' => 'Set ONLY when the customer asks for one specific book by name: its title without the author (e.g. "فن الحرب"). Then only real title matches are returned and exact_match says whether the store has it.',
-						),
-						'author_id'    => $id,
+						'type'        => 'string',
+						'description' => 'Set ONLY when the customer asks for one specific book by name: its title without the author (e.g. "فن الحرب"). Then only real title matches are returned and exact_match says whether the store has it.',
+					),
+					'author_id'    => $id,
 					'publisher_id' => $id,
 					'category_id'  => $id,
 					'brand_id'     => $id,
 					'newest'       => array( 'type' => 'boolean' ),
+					'year_from'    => array(
+						'type'        => 'integer',
+						'description' => 'Publication year lower bound (e.g. 1990 for the nineties). Only books with a known year match.',
+					),
+					'year_to'      => array(
+						'type'        => 'integer',
+						'description' => 'Publication year upper bound (e.g. 1999).',
+					),
 				),
 				array(),
 			),
@@ -373,11 +483,34 @@ class BookApp_API_AI_Chat {
 				),
 				array(),
 			),
+			'store_sections'  => array(
+				'List the main store sections (used books, rare editions, new releases, novels, foreign books) with their category ids and synonyms. Call when the customer asks what sections exist or which section to browse.',
+				array(),
+				array(),
+			),
+			'series_lookup'   => array(
+				'How many in-stock books the store has for a named series (e.g. الرجل المستحيل), plus a sample of cards. Use for "how many parts" / series availability in this store. Does not invent the worldwide total.',
+				array(
+					'name'  => array( 'type' => 'string', 'description' => 'Series name as the customer said it.' ),
+					'limit' => $id,
+				),
+				array( 'name' ),
+			),
 			'request_login'   => array( 'Start the in-chat login conversation (username, then password). Use when the customer wants to log in or an action needs login. Passwords never reach you.', array(), array() ),
 			'request_password_change' => array( 'Start the in-chat password change for the logged-in customer (current password or e-mailed code, then the new one).', array(), array() ),
 			'store_info'      => array(
-				'Store information from its own pages (terms, privacy, refund and return policy, and similar). You do not know the ids: ALWAYS call it first WITHOUT id to list the pages, then again with the id of the matching page.',
+				'Store information from its own pages AND blog articles (terms, privacy, refund, series guides, magazine guides, and similar). You do not know the ids: ALWAYS call it first WITHOUT id to list pages and posts, then again with the id of the matching item. Prefer a post/article for general book knowledge.',
 				array( 'id' => $id ),
+				array(),
+			),
+			'shipping_info'   => array(
+				'Shipping costs from WooCommerce zones for Egypt and abroad. Call with no place for Egypt summary; pass place (city or country name) to get that zone\'s rates. Never invent prices.',
+				array(
+					'place' => array(
+						'type'        => 'string',
+						'description' => 'Optional city or country name, e.g. القاهرة or السعودية or ألمانيا.',
+					),
+				),
 				array(),
 			),
 			'rate_book'       => array(
@@ -549,6 +682,95 @@ class BookApp_API_AI_Chat {
 			'price'     => $price,
 			'author'    => self::names( $id, 'pa_writer' ),
 			'publisher' => self::names( $id, 'pa_publisher' ),
+			'categories'=> self::names( $id, 'product_cat' ),
+			'brand'     => self::names( $id, 'product_brand' ),
+		);
+	}
+
+	/** Main sections for the store_sections tool (live names when the term exists). */
+	private static function store_sections() {
+		$sections = array();
+		foreach ( self::catalog_section_defs() as $row ) {
+			$term = get_term( $row['id'], 'product_cat' );
+			if ( ! $term || is_wp_error( $term ) || BookApp_API_Visibility::is_term_hidden( $row['id'] ) ) {
+				continue;
+			}
+			self::link_term( $term );
+			$sections[] = array(
+				'id'      => (int) $term->term_id,
+				'name'    => self::text( $term->name ),
+				'aliases' => $row['aliases'],
+				'note'    => $row['note'],
+				'count'   => (int) $term->count,
+			);
+		}
+		return array(
+			'sections' => $sections,
+			'note'     => 'These are the main app sections. For a library name use list_terms type=brand. Magazines/newspapers: check store_info articles or search_books by magazine title — there is no dedicated newspapers category.',
+		);
+	}
+
+	/** In-stock books matching a series name, with total and a sample. */
+	private static function series_lookup( array $args ) {
+		$name = isset( $args['name'] ) ? sanitize_text_field( (string) $args['name'] ) : '';
+		if ( '' === $name ) {
+			return array( 'error' => 'missing_name' );
+		}
+		$limit   = max( 1, min( self::MAX_CARDS, empty( $args['limit'] ) ? 6 : absint( $args['limit'] ) ) );
+		$phrases = array( $name );
+		// Arabic definite article often hurts matching («الرجل المستحيل» << «رجل المستحيل»).
+		$stripped = preg_replace( '/^(?:ال|أل)\s*/u', '', $name );
+		if ( $stripped && $stripped !== $name ) {
+			$phrases[] = $stripped;
+		}
+		$phrases = array_values( array_unique( array_filter( $phrases ) ) );
+
+		$best = null;
+		foreach ( $phrases as $phrase ) {
+			$result = BookApp_API_Algolia::search(
+				array(
+					'q'        => $phrase,
+					'strict'   => 1,
+					'per_page' => min( 50, $limit + 10 ),
+				)
+			);
+			if ( is_wp_error( $result ) ) {
+				if ( null === $best ) {
+					return array( 'error' => 'search_unavailable' );
+				}
+				continue;
+			}
+			if ( null === $best || (int) $result['total'] > (int) $best['total'] ) {
+				$best = $result + array( 'phrase' => $phrase );
+			}
+		}
+		if ( ! $best ) {
+			return array( 'error' => 'search_unavailable' );
+		}
+
+		$books = array();
+		foreach ( $best['ids'] as $id ) {
+			$product = self::product( $id );
+			if ( $product ) {
+				$books[] = self::show( $product );
+				if ( count( $books ) >= $limit ) {
+					break;
+				}
+			}
+		}
+		$total = (int) $best['total'];
+		if ( $total > count( $books ) ) {
+			self::$browse = array(
+				'total' => $total,
+				'q'     => $best['phrase'],
+			);
+		}
+		return array(
+			'series'   => $name,
+			'total'    => $total,
+			'returned' => count( $books ),
+			'books'    => $books,
+			'note'     => 'total is how many matching in-stock books this store has, not the worldwide series length. Say the store availability clearly. For a global part count, only use a store_info article if one exists.',
 		);
 	}
 
@@ -638,12 +860,21 @@ class BookApp_API_AI_Chat {
 			$phrases = array( '' ); // Browse with filters only.
 		}
 
+		$year_from = isset( $args['year_from'] ) ? absint( $args['year_from'] ) : 0;
+		$year_to   = isset( $args['year_to'] ) ? absint( $args['year_to'] ) : 0;
+		if ( $year_from && $year_to && $year_from > $year_to ) {
+			$swap      = $year_from;
+			$year_from = $year_to;
+			$year_to   = $swap;
+		}
 		$filters = array(
 			'author'    => isset( $args['author_id'] ) ? absint( $args['author_id'] ) : 0,
 			'publisher' => isset( $args['publisher_id'] ) ? absint( $args['publisher_id'] ) : 0,
 			'category'  => isset( $args['category_id'] ) ? absint( $args['category_id'] ) : 0,
 			'brand'     => isset( $args['brand_id'] ) ? absint( $args['brand_id'] ) : 0,
 			'sort'      => empty( $args['newest'] ) ? '' : 'newest',
+			'year_from' => $year_from,
+			'year_to'   => $year_to,
 			'strict'    => 1,
 			// A few extra: hidden or out-of-stock hits are dropped below.
 			'per_page'  => min( 50, $limit + 4 ),
@@ -740,10 +971,11 @@ class BookApp_API_AI_Chat {
 			}
 		}
 
-		$out = array(
+		$reported_total = count( $phrases ) > 1 ? max( count( $books ), $total ) : $total;
+		$out            = array(
 			'requested' => $limit,
 			'returned'  => count( $books ),
-			'total'     => count( $phrases ) > 1 ? count( $books ) : $total,
+			'total'     => $reported_total,
 			'books'     => $books,
 		);
 		if ( '' !== $wanted ) {
@@ -752,8 +984,29 @@ class BookApp_API_AI_Chat {
 		if ( $empty ) {
 			$out['not_found'] = $empty;
 		}
+		if ( $year_from || $year_to ) {
+			$out['year_filter'] = array( 'from' => $year_from, 'to' => $year_to );
+			$out['note']        = ( isset( $out['note'] ) ? $out['note'] . ' ' : '' )
+				. 'Year filter applies only to books with a known publication year; coverage is partial. Say so if few results.';
+		}
 		if ( count( $books ) < $limit ) {
-			$out['note'] = 'Fewer books than requested exist for these phrases. Say the real number, or search once more with related phrases.';
+			$out['note'] = ( isset( $out['note'] ) ? $out['note'] . ' ' : '' )
+				. 'Fewer books than requested exist for these phrases. Say the real number, or search once more with related phrases.';
+		}
+		if ( $reported_total > count( $books ) ) {
+			$out['note'] = ( isset( $out['note'] ) ? $out['note'] . ' ' : '' )
+				. 'More books exist than the cards shown; the app may offer a view-all button. Mention that briefly.';
+			self::$browse = array(
+				'total'        => $reported_total,
+				'q'            => isset( $phrases[0] ) ? $phrases[0] : '',
+				'category_id'  => $filters['category'],
+				'author_id'    => $filters['author'],
+				'publisher_id' => $filters['publisher'],
+				'brand_id'     => $filters['brand'],
+				'newest'       => 'newest' === $filters['sort'],
+				'year_from'    => $year_from,
+				'year_to'      => $year_to,
+			);
 		}
 		return $out;
 	}
@@ -773,6 +1026,18 @@ class BookApp_API_AI_Chat {
 
 		if ( 'recommend_books' === $name ) {
 			return self::recommend_books( $args );
+		}
+
+		if ( 'store_sections' === $name ) {
+			return self::store_sections();
+		}
+
+		if ( 'series_lookup' === $name ) {
+			return self::series_lookup( $args );
+		}
+
+		if ( 'shipping_info' === $name ) {
+			return BookApp_API_AI_Extras::shipping_info( $args );
 		}
 
 		if ( 'request_login' === $name ) {

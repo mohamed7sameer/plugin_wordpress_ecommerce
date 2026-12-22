@@ -874,3 +874,76 @@ Content-Type: application/json
   "message": "عاوز اشتري كتاب فن الحرب",
   "history": []
 }
+
+# v1.22.0 chat tools (same POST /ai/chat): store_sections, shipping_info, series_lookup;
+# search_books year_from/year_to; store_info includes blog posts; links include categories/brands;
+# when total > cards: actions[] may include {type:"browse", label, total, q, category_id, author_id, publisher_id, brand_id, newest, year_from, year_to}.
+### AI chat - main store sections (سور الأزبكية / طبعات نادرة / إصدارات جديدة)
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "إيه الأقسام الرئيسية عندكم؟",
+  "history": []
+}
+
+### AI chat - used books synonym -> سور الأزبكية
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "هات كتب مستعملة",
+  "history": []
+}
+
+### AI chat - shipping rates Egypt
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "كام سعر الشحن داخل مصر؟",
+  "history": []
+}
+
+### AI chat - shipping abroad (name a country)
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "سعر الشحن لألمانيا",
+  "history": []
+}
+
+### AI chat - series availability in this store
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "سلسلة الرجل المستحيل كام جزء متاح عندكم؟",
+  "history": []
+}
+
+### AI chat - books by publication decade (year filter; coverage partial)
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "كتب من التسعينات",
+  "history": []
+}
+
+### AI chat - broad category: expect products (<=10) + actions browse when total is larger
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "هات روايات",
+  "history": []
+}
