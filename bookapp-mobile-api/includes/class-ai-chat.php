@@ -512,7 +512,8 @@ class BookApp_API_AI_Chat {
 			|| preg_match( '/(?:مستعمل[^.\n]{0,100}(?:لا |ما|مش |غير ))|(?:(?:لا |مش |غير )[^.\n]{0,100}مستعمل)|used books?[^.\n]{0,100}(?:not |non-|cannot|can\'t)/iu', $text ) ) {
 			return $text;
 		}
-		return $text . "\n" . ( preg_match( '/\p{Arabic}/u', $text )
+		// Count letters: an English answer still carries the Arabic store name.
+		return $text . "\n" . ( preg_match_all( '/\p{Arabic}/u', $text ) > preg_match_all( '/[A-Za-z]/', $text )
 			? 'ملحوظة: الكتب المستعملة لا تُسترجع ولا تُستبدل.'
 			: 'Note: used books cannot be returned or exchanged.' );
 	}
