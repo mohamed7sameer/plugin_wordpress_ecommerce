@@ -84,6 +84,8 @@
 .ba-chat__status { font-size: 12px; color: #86efac; }
 .ba-chat__status a { color: #fff; font-weight: 800; }
 .ba-chat__actions { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.ba-chat__actions--browse { margin: 4px 0 10px; padding: 0 2px; }
+.ba-chat__actions--browse .ba-chat__btn { flex: 1 1 auto; max-width: 280px; }
 .ba-chat .ba-chat__btn { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; margin: 0; padding: 6px 14px; font-size: 13px; font-weight: 700; line-height: 1.4; text-transform: none; text-decoration: none; background: #fff; color: var(--ink); border: 0; border-radius: 12px; box-shadow: none; cursor: pointer; transition: transform .15s, filter .15s; }
 .ba-chat .ba-chat__btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(.96); }
 .ba-chat .ba-chat__btn--main { background: var(--grad); color: #fff; }

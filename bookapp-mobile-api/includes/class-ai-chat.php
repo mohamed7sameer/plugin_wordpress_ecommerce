@@ -309,6 +309,50 @@ class BookApp_API_AI_Chat {
 		return implode( "\n", $lines );
 	}
 
+	/** Store-page URL for a browse action (category/brand/author/publisher archive, else product search). */
+	private static function browse_url( array $browse ) {
+		$map = array(
+			'category_id'  => 'product_cat',
+			'brand_id'     => 'product_brand',
+			'author_id'    => 'pa_writer',
+			'publisher_id' => 'pa_publisher',
+		);
+		foreach ( $map as $key => $taxonomy ) {
+			$id = isset( $browse[ $key ] ) ? (int) $browse[ $key ] : 0;
+			if ( $id < 1 || ! taxonomy_exists( $taxonomy ) ) {
+				continue;
+			}
+			$term = get_term( $id, $taxonomy );
+			if ( ! $term || is_wp_error( $term ) ) {
+				continue;
+			}
+			$url = get_term_link( $term );
+			if ( is_wp_error( $url ) ) {
+				continue;
+			}
+			if ( ! empty( $browse['newest'] ) ) {
+				$url = add_query_arg( 'orderby', 'date', $url );
+			}
+			return $url;
+		}
+		$q = isset( $browse['q'] ) ? trim( (string) $browse['q'] ) : '';
+		if ( '' !== $q ) {
+			$url = add_query_arg(
+				array(
+					's'         => $q,
+					'post_type' => 'product',
+				),
+				home_url( '/' )
+			);
+			if ( ! empty( $browse['newest'] ) ) {
+				$url = add_query_arg( 'orderby', 'date', $url );
+			}
+			return $url;
+		}
+		$shop = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'shop' ) : home_url( '/' );
+		return $shop ? $shop : home_url( '/' );
+	}
+
 	/** Append a browse action when the last search found more books than the cards show. */
 	private static function maybe_browse_action() {
 		if ( ! is_array( self::$browse ) || empty( self::$browse['total'] ) || (int) self::$browse['total'] <= count( self::$cards ) ) {
@@ -331,6 +375,7 @@ class BookApp_API_AI_Chat {
 			'newest'       => ! empty( self::$browse['newest'] ),
 			'year_from'    => isset( self::$browse['year_from'] ) ? (int) self::$browse['year_from'] : 0,
 			'year_to'      => isset( self::$browse['year_to'] ) ? (int) self::$browse['year_to'] : 0,
+			'url'          => self::browse_url( self::$browse ),
 		);
 	}
 
@@ -401,7 +446,7 @@ class BookApp_API_AI_Chat {
 			. "- التقييم: لو العميل عاوز يقيّم كتاب خد منه عدد النجوم (1-5) وتعليق اختياري، ثم نادِ rate_book. لو رجعت pending_moderation قل إن التقييم هيظهر بعد مراجعة الإدارة. ولو رجعت read_details_first نادِ get_book للكتاب ده واعرض للعميل تفاصيله، وبعدين اطلب التقييم. ولو already_reviewed قل إنه قيّم الكتاب قبل كده. لو مش مسجّل دخول نادِ request_login.\n"
 			. "- للفلترة بمؤلف أو دار نشر أو تصنيف أو براند/مكتبة (أو لو العميل طلب كتب مؤلف أو دار نشر أو مكتبة بالاسم)، هات الـ id من list_terms الأول وابحث بيه. لما تذكر اسم تصنيف أو مكتبة في ردك، لازم تكون نادت list_terms أو store_sections لنفس الاسم عشان يظهر لينك. لو رجعت spelling_differs قل للعميل «قصدك ...؟» بالاسم الأقرب واعرض كتبه. لو رجعت not_found قل صراحة إن مفيش كتب بالاسم ده في المتجر، وبعدها نادِ popular_books واعرض الأكثر رواجًا كبدائل موسومة بوضوح، ولا تقدمها على إنها للمؤلف أو الدار المطلوبة.\n"
 			. "- لما العميل يطلب كتبًا (مثلًا «هات لي 10 كتب») بعد كلام عن موضوع معين، اعتبر الموضوع نفسه مستمرًا ما لم يغيّره. نادِ search_books بـ queries: كلمات ومرادفات وأسماء كتب ومؤلفين مشهورين في الموضوع (حتى 8)، وlimit بالعدد المطلوب (حتى 10).\n"
-			. "- ما تذكرش أي عدد للكتب في ردك قبل ما تشوف نتيجة الأداة. العدد الحقيقي هو returned. لو returned أقل من المطلوب قل بصدق «لقيت N كتب في الموضوع ده» (N هو الرقم الفعلي)، ولو total أكبر من returned قول إن فيه المزيد والتطبيق يعرض زر عرض الكل. لو not_found فيه استعلامات فاضية جرّب بحث تاني واحد بمرادفات أو موضوع قريب قبل ما ترد. لا تناقض نفسك بين جملتين.\n"
+			. "- ما تذكرش أي عدد للكتب في ردك قبل ما تشوف نتيجة الأداة. العدد الحقيقي هو returned. لو returned أقل من المطلوب قل بصدق «لقيت N كتب في الموضوع ده» (N هو الرقم الفعلي)، ولو total أكبر من returned قول إن فيه المزيد وفيه زر «عرض كل النتائج» من غير ما تقول إن الزر في التطبيق بس. لو not_found فيه استعلامات فاضية جرّب بحث تاني واحد بمرادفات أو موضوع قريب قبل ما ترد. لا تناقض نفسك بين جملتين.\n"
 			. "- لو العميل سأل عن تفاصيل كتاب (عن إيه، كام صفحة، إمتى اتنشر) ووصف get_book ناقص أو فاضي، نادِ book_external_info، وقل للعميل إن المعلومات من مصدر خارجي. لو ما لقيتش، قل إن مفيش معلومات موثوقة، ولا تخترع.\n"
 			. "- لما العميل يطلب كتابًا محددًا باسمه (مثلًا «عاوز كتاب فن الحرب»)، نادِ search_books بـ title = اسم الكتاب فقط (من غير المؤلف) وquery للبحث. لو exact_match = false قل بوضوح «الكتاب ده مش متوفر حاليًا» ولا تعرض أي كتاب آخر على إنه هو ولا تعرض الشراء. تقدر تقترح كتبًا لنفس المؤلف كبدائل وتقول إنها بدائل. ممنوع تذكر عنوانًا أو سعرًا مش في نتيجة الأداة.\n"
 			. "- لا تضف للسلة أو المفضلة إلا لما العميل يطلب ذلك صراحة في رسالته.\n"

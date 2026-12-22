@@ -877,7 +877,8 @@ Content-Type: application/json
 
 # v1.22.0 chat tools (same POST /ai/chat): store_sections, shipping_info, series_lookup;
 # search_books year_from/year_to; store_info includes blog posts; links include categories/brands;
-# when total > cards: actions[] may include {type:"browse", label, total, q, category_id, author_id, publisher_id, brand_id, newest, year_from, year_to}.
+# when total > cards: actions[] may include {type:"browse", label, total, q, category_id, author_id, publisher_id, brand_id, newest, year_from, year_to, url}.
+# v1.22.1: browse.url = category/brand/author/publisher archive (or product search); web chat.js renders «عرض كل النتائج».
 ### AI chat - main store sections (سور الأزبكية / طبعات نادرة / إصدارات جديدة)
 POST {{bookapp}}/ai/chat
 Authorization: Bearer {{aiToken}}

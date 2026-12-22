@@ -11,6 +11,7 @@
 			placeholder: 'اكتب اسم كتاب أو مؤلف…', ideas: ['روايات رومانسية', 'تنمية بشرية', 'كتب للأطفال', 'أحدث الإصدارات'], send: 'إرسال', select: 'اختيار', chosen: 'مختار: ',
 			adding: 'جارٍ الإضافة…', cartSome: 'اتضاف للسلة: ', skipped: 'كتب محتاجة تتفتح من صفحتها: ',
 			cart: 'أضف للسلة', wish: 'أضف للمفضلة', buy: 'اشترِ الآن', view: 'عرض الكتاب',
+			browseAll: 'عرض كل النتائج',
 			cartDone: 'اتضاف للسلة ✓ ', openCart: 'افتح السلة', cartFail: 'ماقدرتش أضيفه للسلة، جرّب من صفحة الكتاب.',
 			wishDone: 'اتضاف للمفضلة ✓ ', wishFail: 'ماقدرتش أضيفه للمفضلة.', wishLogin: 'سجّل دخول الأول علشان تضيف للمفضلة.',
 			slow: 'رسائل كتير، استنى شوية وجرّب تاني.', fail: 'حصلت مشكلة، جرّب تاني (أو حدّث الصفحة).',
@@ -26,6 +27,7 @@
 			placeholder: 'Book or author name…', ideas: ['Romance novels', 'Self-development', 'Kids books', 'New releases'], send: 'Send', select: 'Select', chosen: 'Selected: ',
 			adding: 'Adding…', cartSome: 'Added to cart: ', skipped: 'Open these from their book page: ',
 			cart: 'Add to cart', wish: 'Add to wishlist', buy: 'Shop this now', view: 'View book',
+			browseAll: 'View all results',
 			cartDone: 'Added to cart ✓ ', openCart: 'Open cart', cartFail: 'Could not add it. Try from the book page.',
 			wishDone: 'Added to wishlist ✓ ', wishFail: 'Could not add it to the wishlist.', wishLogin: 'Log in first to use the wishlist.',
 			slow: 'Too many messages. Wait a little.', fail: 'Something went wrong. Try again or refresh the page.',
@@ -374,6 +376,25 @@
 		log.scrollTop = log.scrollHeight;
 	}
 
+	/** "View all" when the API sends actions[].type === browse (more hits than cards). */
+	function browseBar(actionList) {
+		var action = (actionList || []).filter(function (a) {
+			return a && a.type === 'browse' && /^https?:\/\//i.test(a.url || '');
+		})[0];
+		if (!action) {
+			return;
+		}
+		var row = el('div', 'ba-chat__actions ba-chat__actions--browse');
+		var a = link(action.url, action.label || t.browseAll);
+		a.className = 'ba-chat__btn ba-chat__btn--main';
+		if (action.total) {
+			a.title = (action.label || t.browseAll) + ' (' + action.total + ')';
+		}
+		row.appendChild(a);
+		log.appendChild(row);
+		log.scrollTop = log.scrollHeight;
+	}
+
 	function render() {
 		log.textContent = '';
 		bubble('assistant', t.hello);
@@ -393,6 +414,7 @@
 		history.forEach(function (m) {
 			bubble(m.role, m.content, m.links);
 			cards(m.products);
+			browseBar(m.actions);
 		});
 	}
 
@@ -742,6 +764,7 @@
 				wait.classList.remove('is-typing');
 					fill(wait, data.reply, data.links);
 				cards(data.products);
+				browseBar(data.actions);
 				if (data.redact) {
 						mine.textContent = t.hidden;
 						text = t.hidden;
@@ -762,7 +785,7 @@
 						setTimeout(resumePending, 50);
 					}
 					history.push({ role: 'user', content: text });
-				history.push({ role: 'assistant', content: data.reply, products: data.products, links: data.links });
+				history.push({ role: 'assistant', content: data.reply, products: data.products, links: data.links, actions: data.actions });
 				save();
 				return (data.actions || []).reduce(function (chain, action) {
 					if (action.type === 'logout_confirm') {
