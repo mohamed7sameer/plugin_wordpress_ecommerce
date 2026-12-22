@@ -958,6 +958,7 @@ Content-Type: application/json
 # v1.22.1: browse.url = category/brand/author/publisher archive (or product search); web chat.js renders «عرض كل النتائج».
 # v1.22.2: store_info q= searches Algolia pages index (title+body); matches[] with snippets. Full page with id.
 # v1.22.3: English store-policy questions map to the Arabic page before search; guide questions use store_info; a Markdown link no longer wipes the reply.
+# v1.23.4: when more books exist than the cards, "reply" gives the real total (author/publisher/category/brand browse) or says these are some of them; it no longer calls the shown number the whole or a limited set. Same response shape.
 # v1.23.3: answers about returns always state that used books cannot be returned or exchanged.
 # v1.23.2: an English question is answered in English even when the source page is Arabic.
 # v1.23.1: a named book is searched by its title alone; price/publisher lines leave the reply together with their numbered line. Same response shape.
