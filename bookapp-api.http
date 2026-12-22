@@ -928,6 +928,7 @@ Content-Type: application/json
   "history": []
 }
 
+# «كتب تانية / كمان» بيستبعد الكتب اللي في product_ids بالـ history.
 ### AI chat - several books (up to 10 cards in "products"; the reply states the real count)
 POST {{bookapp}}/ai/chat
 Authorization: Bearer {{aiToken}}

@@ -22,6 +22,7 @@ class BookApp_API_AI_Chat {
 	private static $actions = array();
 	private static $links   = array();
 	private static $browse  = null; // Last search filters for a "view all" action.
+	private static $skip = array();
 	private static $cart_token = '';
 
 	public static function is_ready() {
@@ -114,6 +115,7 @@ class BookApp_API_AI_Chat {
 		self::$actions = array();
 		self::$links   = array();
 		self::$browse  = null;
+		self::$skip    = self::seen_when_asking_more( $message, $history );
 		self::link_history_terms( $history );
 		self::link_catalog_sections();
 
@@ -121,14 +123,14 @@ class BookApp_API_AI_Chat {
 			array(
 				array(
 					'role'    => 'system',
-					'content' => self::system_prompt() . self::language_note( $message ),
+					'content' => self::system_prompt(),
 				),
 			),
 			self::clean_history( $history )
 		);
 		$messages[] = array(
 			'role'    => 'user',
-			'content' => $message,
+			'content' => $message . self::language_note( $message ),
 		);
 
 		for ( $round = 0; $round < self::MAX_ROUNDS; $round++ ) {
@@ -186,6 +188,20 @@ class BookApp_API_AI_Chat {
 
 		BookApp_API_AI_Chat_Log::provider_error( 'no text answer after ' . self::MAX_ROUNDS . ' rounds' );
 		return BookApp_API_Helpers::error( 'bookapp_chat_failed', 'Chat failed. Try again.', 502 );
+	}
+
+	/** «كتب تانية» / "more": the books already shown in this conversation must not come back. */
+	private static function seen_when_asking_more( $message, $history ) {
+		if ( ! preg_match( '/تاني|تانى|غيرهم|غير دول|كمان|المزيد|\b(?:more|others?|another)\b/iu', $message ) ) {
+			return array();
+		}
+		$ids = array();
+		foreach ( array_slice( is_array( $history ) ? $history : array(), -self::MAX_HISTORY ) as $item ) {
+			if ( is_array( $item ) && ! empty( $item['product_ids'] ) ) {
+				$ids = array_merge( $ids, array_map( 'absint', (array) $item['product_ids'] ) );
+			}
+		}
+		return array_values( array_unique( array_filter( $ids ) ) );
 	}
 
 	/**
@@ -472,12 +488,16 @@ class BookApp_API_AI_Chat {
 			. '- لو السؤال خارج المتجر والكتب، اعتذر بلطف. تتبع الطلبات لسه غير متاحة في الشات.';
 	}
 
-	/** The store pages and tool results are Arabic, which pulls the answer to Arabic: say the language outright. */
+	/**
+	 * The Arabic prompt and Arabic store pages pull the answer to Arabic, and the
+	 * model ignores an "if it is English" rule: give a direct order with the message.
+	 * Franco-Arabic (letters mixed with 2/3/5/7/9) is left to the prompt.
+	 */
 	private static function language_note( $message ) {
-		if ( preg_match( '/\p{Arabic}/u', $message ) || ! preg_match( '/[A-Za-z]{4,}/', $message ) ) {
+		if ( preg_match( '/\p{Arabic}/u', $message ) || ! preg_match( '/[A-Za-z]{4,}/', $message ) || preg_match( '/[A-Za-z][23579]|[23579][A-Za-z]/', $message ) ) {
 			return '';
 		}
-		return "\nThe customer's latest message is in Latin letters. If it is English, write the whole reply in English, translating anything taken from Arabic tool results (keep book titles and author names as they are). If it is Franco-Arabic, reply in Egyptian Arabic.";
+		return "\n\n(The customer writes in English, so answer in English, translating Arabic information. The store data is Arabic: when calling tools, write author names, book titles and search words in Arabic script.)";
 	}
 
 	/** Only plain user / assistant text from the client is trusted. */
@@ -966,7 +986,7 @@ class BookApp_API_AI_Chat {
 			'year_to'   => $year_to,
 			'strict'    => 1,
 			// A few extra: hidden or out-of-stock hits are dropped below.
-			'per_page'  => min( 50, $limit + 4 ),
+			'per_page'  => min( 50, $limit + 4 + count( self::$skip ) ),
 		);
 
 		$lists = array();
@@ -983,7 +1003,7 @@ class BookApp_API_AI_Chat {
 			$total  = max( $total, (int) $result['total'] );
 			$usable = array();
 			foreach ( $result['ids'] as $id ) {
-				if ( self::product( $id ) ) {
+				if ( ( '' !== $wanted || ! in_array( (int) $id, self::$skip, true ) ) && self::product( $id ) ) {
 					$usable[] = $id;
 				}
 			}
