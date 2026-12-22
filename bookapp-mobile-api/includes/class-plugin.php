@@ -22,6 +22,7 @@ class BookApp_API_Plugin {
 	public function init() {
 		BookApp_API_Visibility::init();
 		BookApp_API_Auth::init();
+		BookApp_API_Auth_OTP::init();
 		BookApp_API_Guest::init();
 		BookApp_API_Banners::init();
 		BookApp_API_Response_Cache::init();

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BookApp — تسجيل OTP وسجل الشات</title>
+  <style>
+    body { margin: 0; font: 16px/1.7 "Segoe UI", Tahoma, Arial, sans-serif; color: #122033; background: #f4f6f8; }
+    main { max-width: 860px; margin: 0 auto; padding: 24px 18px 40px; }
+    h1 { margin: 0 0 8px; font-size: 24px; }
+    .card { background: #fff; border: 1px solid #e4e9ef; border-radius: 14px; padding: 14px 16px; margin: 14px 0; }
+    code { font-family: Consolas, monospace; direction: ltr; }
+    .note { background: #fffbeb; border: 1px solid #fde68a; padding: 12px 14px; border-radius: 10px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>للموبايل: تسجيل بكود، نسيت الباسورد بكود، وسجل الشات</h1>
+    <p>من الباك اند. بلاجن 1.23.0 على <code>https://books.ay7aaga.com</code>. المسارات القديمة لسه شغالة عشان النسخة الحالية متتكسرش.</p>
+    <div class="note">النسخة الجديدة تستخدم المسارات الجديدة تحت. متستخدموش <code>/auth/register</code> و<code>/auth/forgot-password</code> و<code>/auth/reset-password</code> في الشاشات الجديدة.</div>
+
+    <div class="card">
+      <h2>1) تسجيل بكود قبل الحساب</h2>
+      <p><code>POST /bookapp/v1/auth/register-otp</code> body: <code>email, password, first_name, last_name, phone?</code>. الرد <code>{ok, expires_in, message}</code> من غير توكن. الحساب لسه مش موجود.</p>
+      <p><code>POST /auth/register-otp/resend</code> body: <code>{email}</code>.</p>
+      <p><code>POST /auth/register-otp/verify</code> body: <code>{email, code}</code>. بعد الكود الصح يرجع نفس شكل التسجيل القديم: <code>token, expires_in, user</code>.</p>
+      <p>الباسورد: 6 حروف على الأقل، حرف، رقم، ورمز. الاسم: 30 حرف كحد أقصى. الكود 6 أرقام، 10 دقايق، 5 محاولات.</p>
+    </div>
+
+    <div class="card">
+      <h2>2) نسيت الباسورد بكود</h2>
+      <p><code>POST /auth/forgot-password-otp</code> body: <code>{email}</code>. الرد واحد لو الحساب موجود أو لأ: <code>{ok:true, message}</code>.</p>
+      <p><code>POST /auth/reset-password-otp</code> body: <code>{email, code, password}</code>. التحقق وتعيين الباسورد في طلب واحد. بعد النجاح سجّلوا دخول بالباسورد الجديد.</p>
+    </div>
+
+    <div class="card">
+      <h2>3) تغيير الباسورد</h2>
+      <p>المسار زي ما هو: <code>PUT /me/password</code> مع <code>Authorization: Bearer</code> و body <code>{current_password, new_password}</code>. الرد <code>{ok:true, token}</code> واحفظوا التوكن الجديد.</p>
+      <p>الباسورد الجديد يتطبق عليه نفس السياسة: حرف ورقم ورمز. الدخول لسه بيقبل الباسوردات القديمة.</p>
+    </div>
+
+    <div class="card">
+      <h2>4) سجل محادثات الشات</h2>
+      <p>ابعتوا <code>Authorization: Bearer</code>. من غير nonce.</p>
+      <ul>
+        <li><code>GET /ai/history</code> → <code>{conversations:[{id, title, updated}]}</code></li>
+        <li><code>GET /ai/history?id=...</code> → المحادثة كاملة</li>
+        <li><code>POST /ai/history</code> body <code>{id, messages}</code> بعد كل رد</li>
+      </ul>
+      <p>محادثة جديدة = <code>id</code> جديد. القديمة تفضل في القايمة، آخر 15. ابعتوا نفس الـ <code>id</code> في <code>conversation_id</code> مع <code>POST /ai/chat</code>.</p>
+    </div>
+
+    <div class="card">
+      <h2>5) الشات والمستخدم داخل</h2>
+      <p>الطلب لازم يفضل يبعت التوكن. السيرفر بيقرا الجلسة، ولو المستخدم داخل مش المفروض يطلب تسجيل دخول تاني.</p>
+    </div>
+  </main>
+</body>
+</html>

@@ -156,6 +156,40 @@ X-BookApp-Guest: {{guest}}
   "phone": "01000000000"
 }
 
+### Register with e-mail OTP (v1.23.0). Does not create the account or return a token yet.
+# Password: 6+ chars, a letter, a number, and a symbol. Names: max 30.
+# Errors: 400 bookapp_weak_password | bookapp_name_too_long | bookapp_missing_fields, 409 bookapp_email_exists, 429 bookapp_too_many, 502 bookapp_mail_failed.
+POST {{bookapp}}/auth/register-otp
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "new.otp.user@example.com",
+  "password": "Secret#1",
+  "first_name": "محمد",
+  "last_name": "أحمد",
+  "phone": "01000000000"
+}
+
+### Resend the sign-up code
+POST {{bookapp}}/auth/register-otp/resend
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "new.otp.user@example.com"
+}
+
+### Verify the sign-up code — creates the account and returns token + user
+POST {{bookapp}}/auth/register-otp/verify
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "new.otp.user@example.com",
+  "code": "123456"
+}
+
 ### Forgot password
 POST {{bookapp}}/auth/forgot-password
 Content-Type: application/json
@@ -174,6 +208,26 @@ Accept: application/json
   "login": "{{email}}",
   "key": "PASTE_RESET_KEY",
   "password": "NewSecret#12345"
+}
+
+### Forgot password OTP (v1.23.0). Same reply whether the account exists or not.
+POST {{bookapp}}/auth/forgot-password-otp
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "{{email}}"
+}
+
+### Reset password with the e-mailed code
+POST {{bookapp}}/auth/reset-password-otp
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "{{email}}",
+  "code": "123456",
+  "password": "NewSecret#1"
 }
 
 ### Me
@@ -196,7 +250,7 @@ Authorization: Bearer {{token}}
 
 ### Change password
 # Returns a new token: save it, the old one gets 401 bookapp_invalid_token.
-# Errors: 403 bookapp_bad_password, 400 bookapp_weak_password (< 6 chars).
+# Errors: 403 bookapp_bad_password, 400 bookapp_weak_password (from 1.23.0: 6+ chars, a letter, a number, and a symbol). Login still accepts older passwords.
 # Login: 429 bookapp_too_many_attempts after 10 failed tries (15 min).
 PUT {{bookapp}}/me/password
 Content-Type: application/json
@@ -794,7 +848,29 @@ Content-Type: application/json
   "history": []
 }
 
-### Website chat history (cookie session + X-WP-Nonce, logged-in customer): GET {{bookapp}}/ai/history | GET {{bookapp}}/ai/history?id=<id> | POST {{bookapp}}/ai/history {"id":"abc","messages":[{"role":"user","content":"..."}]}
+### Chat history for a logged-in customer. Website: cookie + X-WP-Nonce. App: Authorization Bearer, no nonce. 401 if logged out.
+GET {{bookapp}}/ai/history
+Authorization: Bearer {{aiToken}}
+Accept: application/json
+
+### One saved conversation
+GET {{bookapp}}/ai/history?id=test-conv-001
+Authorization: Bearer {{aiToken}}
+Accept: application/json
+
+### Save a conversation. A new id starts a new chat and keeps the old ones (last 15).
+POST {{bookapp}}/ai/history
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "id": "test-conv-001",
+  "messages": [
+    { "role": "user", "content": "روايات نجيب محفوظ" },
+    { "role": "assistant", "content": "لقيت كتب لنجيب محفوظ" }
+  ]
+}
 ### Website chat account (cookie session, browser only; need ?ai=true cookie). Login:
 # v1.16.0: login / forgot password / change password also run as a CHAT conversation on POST /ai/chat (no forms):
 #   "سجل دخول" -> username -> password (redact:true, returns login{nonce,user,name});  "نسيت الباسورد" -> e-mail/username -> 6-digit code mailed -> typing it logs in (login{...}, redact:true); "ابعتلي رابط" -> reset link instead;

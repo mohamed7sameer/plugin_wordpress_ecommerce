@@ -504,8 +504,14 @@ class BookApp_API_REST {
 		$customer = new WC_Customer( get_current_user_id() );
 		foreach ( array( 'first_name', 'last_name' ) as $field ) {
 			if ( isset( $p[ $field ] ) ) {
-				$fn = 'set_' . $field;
-				$customer->$fn( sanitize_text_field( $p[ $field ] ) );
+				$value = sanitize_text_field( $p[ $field ] );
+				$fn    = 'get_' . $field;
+				// Keep a name that was already longer than 30. A new longer name is rejected.
+				if ( ! BookApp_API_Auth_OTP::name_ok( $value ) && $value !== (string) $customer->$fn() ) {
+					return BookApp_API_Auth_OTP::long_name();
+				}
+				$setter = 'set_' . $field;
+				$customer->$setter( $value );
 			}
 		}
 		if ( isset( $p['display_name'] ) ) {
@@ -531,8 +537,8 @@ class BookApp_API_REST {
 		if ( ! wp_check_password( $current, $user->user_pass, $user->ID ) ) {
 			return BookApp_API_Helpers::error( 'bookapp_bad_password', 'Current password is wrong.', 403 );
 		}
-		if ( strlen( $new ) < self::MIN_PASSWORD ) {
-			return self::weak_password();
+		if ( ! BookApp_API_Auth_OTP::password_ok( $new ) ) {
+			return BookApp_API_Auth_OTP::weak_password();
 		}
 		wp_set_password( $new, $user->ID );
 		BookApp_API_Auth::revoke_user_tokens( $user->ID );
