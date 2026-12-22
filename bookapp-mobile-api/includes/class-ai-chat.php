@@ -279,6 +279,18 @@ class BookApp_API_AI_Chat {
 				'aliases' => array( 'خارجية', 'كتب خارجية' ),
 				'note'    => 'foreign books',
 			),
+			array(
+				'id'      => 6940,
+				'name'    => 'جرائد قديمة',
+				'aliases' => array( 'جرايد', 'جرائد', 'صحف', 'جريدة', 'جرائد قديمة' ),
+				'note'    => 'old newspapers (under سور الأزبكية)',
+			),
+			array(
+				'id'      => 261,
+				'name'    => 'مجلات',
+				'aliases' => array( 'مجلة', 'مجلات', 'مجلات قديمة' ),
+				'note'    => 'magazines (under سور الأزبكية)',
+			),
 		);
 	}
 
@@ -293,7 +305,7 @@ class BookApp_API_AI_Chat {
 			$lines[] = '- «' . self::text( $term->name ) . '» id=' . $row['id'] . ' (مرادفات: ' . implode( '، ', $row['aliases'] ) . ') — ' . $row['note'];
 		}
 		$lines[] = '- المكتبات في التطبيق غالبًا براندات (product_brand) أسماؤها تبدأ بـ «مكتبة…»: نادِ list_terms type=brand بالاسم.';
-		$lines[] = '- الجرايد/المجلات: مفيش تصنيف منفصل؛ دور في مقالات store_info أو ابحث بـ search_books عن اسم المجلة. لو مفيش قل صراحة.';
+		$lines[] = '- الجرايد = تصنيف «جرائد قديمة»؛ المجلات = تصنيف «مجلات». ابحث بـ category_id واعرض كروت.';
 		return implode( "\n", $lines );
 	}
 
@@ -706,7 +718,7 @@ class BookApp_API_AI_Chat {
 		}
 		return array(
 			'sections' => $sections,
-			'note'     => 'These are the main app sections. For a library name use list_terms type=brand. Magazines/newspapers: check store_info articles or search_books by magazine title — there is no dedicated newspapers category.',
+			'note'     => 'These are the main app sections including newspapers (جرائد قديمة) and magazines (مجلات). For a library name use list_terms type=brand.',
 		);
 	}
 
@@ -770,7 +782,7 @@ class BookApp_API_AI_Chat {
 			'total'    => $total,
 			'returned' => count( $books ),
 			'books'    => $books,
-			'note'     => 'total is how many matching in-stock books this store has, not the worldwide series length. Say the store availability clearly. For a global part count, only use a store_info article if one exists.',
+			'note'     => 'total = in-stock matches in THIS store only (not the worldwide series length). Say «متاح عندنا N» using total. Never call total the global/original series size. For a global part count, only use a store_info article if one exists.',
 		);
 	}
 
