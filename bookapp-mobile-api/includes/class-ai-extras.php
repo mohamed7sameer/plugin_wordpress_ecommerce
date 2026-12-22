@@ -125,6 +125,42 @@ class BookApp_API_AI_Extras {
 		);
 	}
 
+	/** Prefer a hit whose title shares words with the question; keep Algolia order on a tie. */
+	private static function rank_title_matches( array $matches, $query ) {
+		$needles = preg_split( '/\s+/u', BookApp_API_Algolia::normalize( $query ) );
+		$needles = array_values( array_filter( (array) $needles, function ( $word ) {
+			return mb_strlen( $word ) >= 3;
+		} ) );
+		if ( ! $needles || count( $matches ) < 2 ) {
+			return $matches;
+		}
+		$scored = array();
+		foreach ( $matches as $i => $row ) {
+			$title = BookApp_API_Algolia::normalize( isset( $row['title'] ) ? $row['title'] : '' );
+			$score = 0;
+			foreach ( $needles as $word ) {
+				if ( false !== mb_strpos( $title, $word ) ) {
+					++$score;
+				}
+			}
+			$scored[] = array( $score, $i, $row );
+		}
+		usort(
+			$scored,
+			function ( $a, $b ) {
+				if ( $a[0] === $b[0] ) {
+					return $a[1] - $b[1];
+				}
+				return $b[0] - $a[0];
+			}
+		);
+		$out = array();
+		foreach ( $scored as $row ) {
+			$out[] = $row[2];
+		}
+		return $out;
+	}
+
 	public static function store_info( array $args ) {
 		$items = self::info_items();
 		$id    = isset( $args['id'] ) ? absint( $args['id'] ) : 0;
@@ -153,6 +189,7 @@ class BookApp_API_AI_Extras {
 					$matches[] = self::info_payload( $items[ $hit_id ], 1800 );
 				}
 			}
+			$matches = self::rank_title_matches( $matches, BookApp_API_Algolia::pages_query( $q ) );
 			return array(
 				'query'   => $q,
 				'total'   => (int) $found['total'],

@@ -487,7 +487,7 @@ class BookApp_API_Algolia {
 				'attributesToRetrieve'     => array( 'objectID', 'title', 'type', 'url' ),
 				'attributesToHighlight'    => array( 'title', 'text' ),
 				'queryLanguages'           => array( 'ar', 'en' ),
-				'indexLanguages'           => array( 'ar' ),
+				'indexLanguages'           => array( 'ar', 'en' ),
 				'removeStopWords'          => array( 'ar', 'en' ),
 				'ignorePlurals'            => array( 'ar', 'en' ),
 				// Customer questions include filler words (ينفع، لو) that policy pages do not repeat.
@@ -597,20 +597,79 @@ class BookApp_API_Algolia {
 				array(
 					'objectID' => 'bookapp-refund',
 					'type'     => 'synonym',
-					'synonyms' => array( 'ارجع', 'ارجاع', 'رجوع', 'استرجاع', 'استرداد', 'مرتجع', 'ترجيع' ),
+					'synonyms' => array( 'ارجع', 'ارجاع', 'رجوع', 'استرجاع', 'استرداد', 'مرتجع', 'ترجيع', 'refund', 'return', 'returns' ),
 				),
 				array(
 					'objectID' => 'bookapp-shipping',
 					'type'     => 'synonym',
-					'synonyms' => array( 'شحن', 'توصيل' ),
+					'synonyms' => array( 'شحن', 'توصيل', 'shipping', 'delivery' ),
 				),
 				array(
 					'objectID' => 'bookapp-privacy',
 					'type'     => 'synonym',
 					'synonyms' => array( 'خصوصيه', 'privacy' ),
 				),
+				array(
+					'objectID' => 'bookapp-terms',
+					'type'     => 'synonym',
+					'synonyms' => array( 'شروط', 'terms', 'conditions' ),
+				),
+				array(
+					'objectID' => 'bookapp-about',
+					'type'     => 'synonym',
+					'synonyms' => array( 'من نحن', 'about' ),
+				),
+				array(
+					'objectID' => 'bookapp-contact',
+					'type'     => 'synonym',
+					'synonyms' => array( 'اتصل', 'contact' ),
+				),
+				array(
+					'objectID' => 'bookapp-faq',
+					'type'     => 'synonym',
+					'synonyms' => array( 'اسئله شائعه', 'faq' ),
+				),
 			)
 		);
+	}
+
+	/**
+	 * Policy pages are stored in Arabic. Map a Latin store question onto those titles
+	 * so "privacy policy" and "refund policy" hit the same pages as the Arabic words.
+	 */
+	public static function pages_query( $query ) {
+		$query = trim( (string) $query );
+		if ( '' === $query || preg_match( '/\p{Arabic}/u', $query ) ) {
+			return $query;
+		}
+		$q    = strtolower( $query );
+		$map  = array(
+			'privacy policy'      => 'خصوصيه',
+			'privacy'             => 'خصوصيه',
+			'return policy'       => 'استرجاع استرداد',
+			'refund policy'       => 'استرجاع استرداد',
+			'refund'              => 'استرجاع استرداد',
+			'returns'             => 'استرجاع',
+			'return'              => 'استرجاع',
+			'terms of use'        => 'شروط الاستخدام',
+			'terms and conditions'=> 'شروط الاستخدام',
+			'terms'               => 'شروط',
+			'shipping'            => 'شحن توصيل',
+			'delivery'            => 'توصيل شحن',
+			'about us'            => 'من نحن',
+			'who are you'         => 'من نحن',
+			'contact us'          => 'اتصل بنا',
+			'contact'             => 'اتصل بنا',
+			'frequently asked'    => 'الاسئله الشائعه',
+			'faq'                 => 'الاسئله الشائعه',
+		);
+		$bits = array();
+		foreach ( $map as $en => $ar ) {
+			if ( preg_match( '/\b' . preg_quote( $en, '/' ) . '\b/', $q ) ) {
+				$bits[] = $ar;
+			}
+		}
+		return $bits ? implode( ' ', array_unique( $bits ) ) : $query;
 	}
 
 	/**
@@ -626,7 +685,7 @@ class BookApp_API_Algolia {
 			}
 		}
 		$body = array(
-			'query'       => self::normalize( $query ),
+			'query'       => self::normalize( self::pages_query( $query ) ),
 			'hitsPerPage' => max( 1, min( 8, (int) $limit ) ),
 		);
 		$data = self::request( 'POST', self::pages_index_name(), '/query', $body, true );

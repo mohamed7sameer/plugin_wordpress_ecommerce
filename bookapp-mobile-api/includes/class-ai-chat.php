@@ -138,7 +138,16 @@ class BookApp_API_AI_Chat {
 				return $answer;
 			}
 			if ( empty( $answer['tool_calls'] ) ) {
-				$text = self::plain_reply( isset( $answer['content'] ) ? (string) $answer['content'] : '' );
+				$raw  = isset( $answer['content'] ) ? $answer['content'] : '';
+				$text = self::plain_reply( is_string( $raw ) ? $raw : '' );
+				if ( '' === $text && is_string( $raw ) && '' !== trim( $raw ) ) {
+					$text = trim( wp_strip_all_tags( preg_replace( '~https?://\S+~u', '', $raw ) ) );
+				}
+				if ( '' === $text ) {
+					$text = preg_match( '/\p{Arabic}/u', $message )
+						? 'ماقدرتش أطلع الرد دلوقتي. جرّب تسأل تاني.'
+						: 'I could not form an answer just now. Please try again.';
+				}
 				if ( ! self::$cards ) {
 					self::show_mentioned( $history, $text );
 				}
@@ -398,10 +407,12 @@ class BookApp_API_AI_Chat {
 
 	/** Links live on the cards: drop any the model writes, as it can invent them. */
 	private static function plain_reply( $text ) {
-		$text = preg_replace( '/^.*\]\([^)]*\).*$/mu', '', $text );
+		// Keep the visible words. Dropping the whole line emptied answers that were one linked sentence.
+		$text = preg_replace( '/\[([^\]]*)\]\([^)]*\)/u', '$1', (string) $text );
 		$text = preg_replace( '~https?://\S+~u', '', $text );
 		// Closing offers of help, which the prompt forbids but the model still adds.
-		$text = preg_replace( '/^\s*(?:لو|إذا|اذا)\s+(?:عايز|عاوز|حابب|محتاج|كنت|تحب).*(?:قول|قولي|اسأل|أساعد|اساعد).*$/mu', '', $text );
+		$help = preg_replace( '/^\s*(?:لو|إذا|اذا)\s+(?:عايز|عاوز|حابب|محتاج|كنت|تحب).*(?:قول|قولي|اسأل|أساعد|اساعد).*$/mu', '', $text );
+		$text = ( is_string( $help ) && '' !== trim( $help ) ) ? $help : $text;
 		return trim( preg_replace( '/\n{2,}/', "\n", str_replace( '**', '', $text ) ) );
 	}
 
@@ -434,12 +445,13 @@ class BookApp_API_AI_Chat {
 			. "- «كتب مستعملة» = سور الأزبكية. «طبعات نادرة/قديمة/نوادر» = طبعات نادرة. «إصدارات حديثة» = إصدارات جديدة. ابحث بـ category_id الصحيح عبر search_books واعرض كروت (ما تكتفيش بعدد التصنيف).\n"
 			. "- لو year_from/year_to رجّعوا 0 كتب: قل إن تغطية سنة النشر عندنا جزئية (مش كل الكتب ليها سنة)، واعرض بديل زي طبعات نادرة أو بحث بالموضوع — لا تقول «مفيش كتب من الحقبة دي» وكأن المتجر فاضي.\n"
 			. "- «كتب عن الأطفال» أو «عن التربية» = موضوع الكتاب (queries عن تربية/علم نفس الطفل…)، مش قصص يقرأها الأطفال. «كتب للأطفال» أو «يقرأها الأطفال» = فئة عمرية: list_terms لتصنيف مناسب ثم search_books. لو غامض اسأل جملة واحدة.\n"
+			. "- سؤال دليل أو مقال («قصص أطفال حسب العمر»، «أبدأ منين»، «من أين تبدأ»، «دليل»، سلسلة أو مجلة أو كاتب «عن إيه»): نادِ store_info بـ q = سؤال العميل وجاوب من المقال. search_books أو series_lookup بعد كده بس لو العميل طلب كتبًا يشتريها أو يشوف المتاح.\n"
 			. "- لو قال «أكتر حاجة مميزة» من غير ما يحدد (كتاب/تصنيف/عرض) اسأله يقصد إيه، أو اعتبرها أشهر الكتب ونادِ popular_books. «أكتر كتاب مميز/أشهر/الأفضل/الأكثر مبيعًا» → popular_books (limit=1 لو طلب كتاب واحد).\n"
 			. "- لو العميل سأل عن أشهر كتاب أو الأكثر مبيعًا أو الأكثر طلبًا، استخدم popular_books (limit = 1 لو سأل عن كتاب واحد). الشهرة محسوبة من المبيعات والإضافة للمفضلة في المتجر.\n"
 			. "- لو العميل طلب اقتراحات («اقترح لي» أو «إيه تاني ممكن يعجبني») نادِ recommend_books. لو بيتكلم عن كتاب معيّن بيحبه («اقترح كتب زي كتاب كذا») هات الـ id بتاعه من search_books وابعته كـ like_id. من غير كتاب معيّن الاقتراح شخصي ومحتاج تسجيل دخول: لو رجعت login_required قل له يسجّل دخوله، ولو no_history اعرض له popular_books كبديل وقل إنه الأكثر رواجًا. لا تقترح كتبًا من عندك.\n"
 			. "- تسجيل الدخول وتغيير كلمة المرور بيتموا كمحادثة داخل الشات والسيرفر هو اللي بيتولى الخطوات: لو العميل عاوز يدخل نادِ request_login وقل له يكتب اسم المستخدم أو الإيميل (جملة قصيرة) وبعدها السيرفر بيطلب الباسورد. لو عاوز يغيّر كلمة المرور نادِ request_password_change. لو نسي الباسورد قل له يكتب «نسيت الباسورد». ما تكررش أي باسورد أو كود يظهر في المحادثة. عرض البيانات بـ get_profile وتعديل الاسم أو الموبايل أو العنوان بـ update_profile بعد ما العميل يذكر القيم الجديدة. الإيميل ما يتغيرش من الشات.\n"
 			. "- الشكاوى: اسأل العميل عن تفاصيل المشكلة (ورقم الطلب لو في)، ولخّصها له واستأذنه قبل الإرسال، وبعد موافقته نادِ submit_complaint. لو مش مسجّل دخول نادِ request_login الأول. لو رجعت received قل له إن الشكوى وصلت للفريق وهيتواصلوا معاه. ما تعدش بوقت أو بحل.\n"
-			. "- أي سؤال عن المتجر نفسه (من نحن، اتصل بنا، الاسترجاع، الخصوصية، الشروط، الأسئلة الشائعة، الشحن كسياسة) أو معلومة من مقالات الموقع: لازم تنادي store_info بـ q = سؤال العميل قبل الرد (البحث في عنوان ومحتوى الصفحات والمقالات عبر Algolia). جاوب من matches فقط. لو المقطع ناقص نادِ store_info بالـ id. ممنوع تجاوب عن المتجر من معرفتك العامة. وإن ما لقيتش المعلومة قل إنها مش متاحة ولا تخمّن.\n"
+			. "- أي سؤال عن المتجر نفسه (من نحن، اتصل بنا، الاسترجاع، الخصوصية، الشروط، الأسئلة الشائعة، الشحن كسياسة) أو معلومة من مقالات الموقع: لازم تنادي store_info بـ q = سؤال العميل قبل الرد (البحث في عنوان ومحتوى الصفحات والمقالات عبر Algolia). جاوب من matches فقط. لو المقطع ناقص نادِ store_info بالـ id. السؤال الإنجليزي عن سياسة المتجر (refund, privacy, shipping, terms) برضه store_info؛ البحث بيلاقي الصفحة العربية. ممنوع تجاوب عن المتجر من معرفتك العامة. وإن ما لقيتش المعلومة قل إنها مش متاحة ولا تخمّن.\n"
 			. "- الشحن داخل أو خارج مصر: نادِ shipping_info. لو حدد مدينة/دولة ابعت place. جاوب بالأرقام من الأداة فقط.\n"
 			. "- سلسلة كتب («الرجل المستحيل كام جزء»): نادِ series_lookup. قل المتاح عندنا من total؛ العدد العالمي الكلّي بس لو لقيته في مقال store_info، وإلا قل إنك مش متأكد من الإجمالي العالمي.\n"
 			. "- كتب حسب سنة النشر («من التسعينات»): search_books بـ year_from و year_to (مثال 1990 و 1999). لو النتائج قليلة قل إن تغطية السنوات جزئية.\n"
@@ -556,7 +568,7 @@ class BookApp_API_AI_Chat {
 			'request_login'   => array( 'Start the in-chat login conversation (username, then password). Use when the customer wants to log in or an action needs login. Passwords never reach you.', array(), array() ),
 			'request_password_change' => array( 'Start the in-chat password change for the logged-in customer (current password or e-mailed code, then the new one).', array(), array() ),
 			'store_info'      => array(
-				'Search store pages AND blog articles by the customer question (Algolia on title + body). ALWAYS pass q with the customer question. Pass id only to read one full page after a match. Prefer a post/article for general book knowledge.',
+				'Search store pages AND blog articles by the customer question (Algolia on title + body). ALWAYS pass q with the customer question. Use this for store policy (including English: refund, privacy, shipping, terms) and for reading guides (by age, where to start, what a series or magazine is about). Pass id only to read one full page after a match. Prefer a post/article for general book knowledge.',
 				array(
 					'q'  => array(
 						'type'        => 'string',
