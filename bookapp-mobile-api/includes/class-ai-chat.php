@@ -157,6 +157,7 @@ class BookApp_API_AI_Chat {
 					$text = self::without_list( $text );
 				}
 				self::maybe_browse_action();
+				$text = self::with_used_books_rule( $message, $text );
 				return array(
 					'reply'    => $text,
 					'products' => array_values( array_slice( self::$cards, 0, self::MAX_CARDS, true ) ),
@@ -498,6 +499,22 @@ class BookApp_API_AI_Chat {
 			return '';
 		}
 		return "\n\n(The customer writes in English, so answer in English, translating Arabic information. The store data is Arabic: when calling tools, write author names, book titles and search words in Arabic script.)";
+	}
+
+	/**
+	 * Used books cannot be returned (return policy page), and the model often
+	 * leaves that out: add it to every answer about returns that does not say it.
+	 * Change this if the policy page changes.
+	 */
+	private static function with_used_books_rule( $message, $text ) {
+		if ( ! preg_match( '/رج[\x{0651}\x{064E}]*ع|استرج|استرداد|refund|return/iu', $message )
+			|| ! preg_match( '/استرج|استرداد|[إا]رجاع|ترج[\x{0651}\x{064E}]*ع|refund|return/iu', $text )
+			|| preg_match( '/(?:مستعمل[^.\n]{0,100}(?:لا |ما|مش |غير ))|(?:(?:لا |مش |غير )[^.\n]{0,100}مستعمل)|used books?[^.\n]{0,100}(?:not |non-|cannot|can\'t)/iu', $text ) ) {
+			return $text;
+		}
+		return $text . "\n" . ( preg_match( '/\p{Arabic}/u', $text )
+			? 'ملحوظة: الكتب المستعملة لا تُسترجع ولا تُستبدل.'
+			: 'Note: used books cannot be returned or exchanged.' );
 	}
 
 	/** Only plain user / assistant text from the client is trusted. */
