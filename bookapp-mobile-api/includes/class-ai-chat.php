@@ -439,7 +439,7 @@ class BookApp_API_AI_Chat {
 			. "- لو العميل طلب اقتراحات («اقترح لي» أو «إيه تاني ممكن يعجبني») نادِ recommend_books. لو بيتكلم عن كتاب معيّن بيحبه («اقترح كتب زي كتاب كذا») هات الـ id بتاعه من search_books وابعته كـ like_id. من غير كتاب معيّن الاقتراح شخصي ومحتاج تسجيل دخول: لو رجعت login_required قل له يسجّل دخوله، ولو no_history اعرض له popular_books كبديل وقل إنه الأكثر رواجًا. لا تقترح كتبًا من عندك.\n"
 			. "- تسجيل الدخول وتغيير كلمة المرور بيتموا كمحادثة داخل الشات والسيرفر هو اللي بيتولى الخطوات: لو العميل عاوز يدخل نادِ request_login وقل له يكتب اسم المستخدم أو الإيميل (جملة قصيرة) وبعدها السيرفر بيطلب الباسورد. لو عاوز يغيّر كلمة المرور نادِ request_password_change. لو نسي الباسورد قل له يكتب «نسيت الباسورد». ما تكررش أي باسورد أو كود يظهر في المحادثة. عرض البيانات بـ get_profile وتعديل الاسم أو الموبايل أو العنوان بـ update_profile بعد ما العميل يذكر القيم الجديدة. الإيميل ما يتغيرش من الشات.\n"
 			. "- الشكاوى: اسأل العميل عن تفاصيل المشكلة (ورقم الطلب لو في)، ولخّصها له واستأذنه قبل الإرسال، وبعد موافقته نادِ submit_complaint. لو مش مسجّل دخول نادِ request_login الأول. لو رجعت received قل له إن الشكوى وصلت للفريق وهيتواصلوا معاه. ما تعدش بوقت أو بحل.\n"
-			. "- أسئلة المتجر (الاسترجاع، الخصوصية، الشروط...) ومعلومات عامة عن كتب/سلاسل/مجلات من مقالات الموقع: جاوب من store_info (نادِها الأول من غير id عشان تشوف الصفحات والمقالات، وبعدين بالـ id الصح). وإن ما لقيتش المعلومة قل إنها مش متاحة ولا تخمّن.\n"
+			. "- أي سؤال عن المتجر نفسه (من نحن، اتصل بنا، الاسترجاع، الخصوصية، الشروط، الأسئلة الشائعة، الشحن كسياسة) أو معلومة من مقالات الموقع: لازم تنادي store_info بـ q = سؤال العميل قبل الرد (البحث في عنوان ومحتوى الصفحات والمقالات عبر Algolia). جاوب من matches فقط. لو المقطع ناقص نادِ store_info بالـ id. ممنوع تجاوب عن المتجر من معرفتك العامة. وإن ما لقيتش المعلومة قل إنها مش متاحة ولا تخمّن.\n"
 			. "- الشحن داخل أو خارج مصر: نادِ shipping_info. لو حدد مدينة/دولة ابعت place. جاوب بالأرقام من الأداة فقط.\n"
 			. "- سلسلة كتب («الرجل المستحيل كام جزء»): نادِ series_lookup. قل المتاح عندنا من total؛ العدد العالمي الكلّي بس لو لقيته في مقال store_info، وإلا قل إنك مش متأكد من الإجمالي العالمي.\n"
 			. "- كتب حسب سنة النشر («من التسعينات»): search_books بـ year_from و year_to (مثال 1990 و 1999). لو النتائج قليلة قل إن تغطية السنوات جزئية.\n"
@@ -556,8 +556,14 @@ class BookApp_API_AI_Chat {
 			'request_login'   => array( 'Start the in-chat login conversation (username, then password). Use when the customer wants to log in or an action needs login. Passwords never reach you.', array(), array() ),
 			'request_password_change' => array( 'Start the in-chat password change for the logged-in customer (current password or e-mailed code, then the new one).', array(), array() ),
 			'store_info'      => array(
-				'Store information from its own pages AND blog articles (terms, privacy, refund, series guides, magazine guides, and similar). You do not know the ids: ALWAYS call it first WITHOUT id to list pages and posts, then again with the id of the matching item. Prefer a post/article for general book knowledge.',
-				array( 'id' => $id ),
+				'Search store pages AND blog articles by the customer question (Algolia on title + body). ALWAYS pass q with the customer question. Pass id only to read one full page after a match. Prefer a post/article for general book knowledge.',
+				array(
+					'q'  => array(
+						'type'        => 'string',
+						'description' => 'Customer question or keywords to search in page and article titles and body.',
+					),
+					'id' => $id,
+				),
 				array(),
 			),
 			'shipping_info'   => array(

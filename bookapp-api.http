@@ -879,6 +879,16 @@ Content-Type: application/json
 # search_books year_from/year_to; store_info includes blog posts; links include categories/brands;
 # when total > cards: actions[] may include {type:"browse", label, total, q, category_id, author_id, publisher_id, brand_id, newest, year_from, year_to, url}.
 # v1.22.1: browse.url = category/brand/author/publisher archive (or product search); web chat.js renders «عرض كل النتائج».
+# v1.22.2: store_info q= searches Algolia pages index (title+body); matches[] with snippets. Full page with id.
+### AI chat - refund policy via page search (store_info q)
+POST {{bookapp}}/ai/chat
+Authorization: Bearer {{aiToken}}
+Content-Type: application/json
+
+{
+  "message": "ينفع أرجّع كتاب لو مش عاجبني؟",
+  "history": []
+}
 ### AI chat - main store sections (سور الأزبكية / طبعات نادرة / إصدارات جديدة)
 POST {{bookapp}}/ai/chat
 Authorization: Bearer {{aiToken}}

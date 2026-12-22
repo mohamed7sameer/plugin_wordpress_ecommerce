@@ -15,14 +15,20 @@ class BookApp_API_Algolia {
 	const GROUP  = 'bookapp-algolia';
 	const BATCH  = 'bookapp_algolia_reindex_batch';
 	const SYNC   = 'bookapp_algolia_sync';
+	const PAGES  = 'bookapp_algolia_pages_sync';
 	const SIZE   = 200;
 	const CACHE_VER = 'bookapp_search_cache_ver';
 
 	private static $queue = array();
+	private static $pages_queue = array();
 
 	public static function init() {
 		add_action( self::BATCH, array( __CLASS__, 'reindex_batch' ), 10, 2 );
 		add_action( self::SYNC, array( __CLASS__, 'sync' ), 10, 1 );
+		add_action( self::PAGES, array( __CLASS__, 'sync_pages' ), 10, 1 );
+		add_action( 'save_post_page', array( __CLASS__, 'queue_info' ), 20, 1 );
+		add_action( 'save_post_post', array( __CLASS__, 'queue_info' ), 20, 1 );
+		add_action( 'shutdown', array( __CLASS__, 'flush_pages_queue' ) );
 
 		add_action( 'woocommerce_new_product', array( __CLASS__, 'queue' ) );
 		add_action( 'woocommerce_update_product', array( __CLASS__, 'queue' ) );
@@ -60,6 +66,15 @@ class BookApp_API_Algolia {
 	private static function index_name( $newest = false ) {
 		$name = BookApp_API_AI_Settings::get()['algolia_index'];
 		return $newest ? $name . '_newest' : $name;
+	}
+
+	/** Separate Algolia index for store pages and blog articles (chat store_info). */
+	public static function pages_index_name() {
+		return self::index_name() . '_pages';
+	}
+
+	public static function pages_ready() {
+		return self::is_configured() && ! empty( self::state()['pages_finished'] );
 	}
 
 	/**
@@ -242,6 +257,10 @@ class BookApp_API_Algolia {
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
+		$pages = self::reindex_pages();
+		if ( is_wp_error( $pages ) ) {
+			return $pages;
+		}
 		as_unschedule_all_actions( self::BATCH, null, self::GROUP );
 		$run = time();
 		self::set_state(
@@ -306,9 +325,27 @@ class BookApp_API_Algolia {
 	}
 
 	public static function queue_post( $post_id ) {
-		if ( 'product' === get_post_type( $post_id ) ) {
+		$type = get_post_type( $post_id );
+		if ( 'product' === $type ) {
 			self::$queue[ (int) $post_id ] = (int) $post_id;
+		} elseif ( in_array( $type, array( 'page', 'post' ), true ) ) {
+			self::queue_info( $post_id );
 		}
+	}
+
+	public static function queue_info( $post_id ) {
+		$post_id = (int) $post_id;
+		if ( $post_id > 0 && ! wp_is_post_revision( $post_id ) && ! wp_is_post_autosave( $post_id ) ) {
+			self::$pages_queue[ $post_id ] = $post_id;
+		}
+	}
+
+	public static function flush_pages_queue() {
+		if ( ! self::$pages_queue || ! self::is_configured() || ! function_exists( 'as_enqueue_async_action' ) ) {
+			return;
+		}
+		as_enqueue_async_action( self::PAGES, array( array_values( self::$pages_queue ) ), self::GROUP );
+		self::$pages_queue = array();
 	}
 
 	public static function queue_status( $new_status, $old_status, $post ) {
@@ -437,6 +474,176 @@ class BookApp_API_Algolia {
 			'page'        => $page,
 			'per_page'    => $per_page,
 			'total_pages' => isset( $data['nbPages'] ) ? (int) $data['nbPages'] : 1,
+		);
+	}
+
+	private static function apply_pages_index_settings() {
+		return self::request(
+			'PUT',
+			self::pages_index_name(),
+			'/settings',
+			array(
+				'searchableAttributes'     => array( 'title', 'unordered(text)' ),
+				'attributesToRetrieve'     => array( 'objectID', 'title', 'type', 'url' ),
+				'attributesToHighlight'    => array( 'title', 'text' ),
+				'queryLanguages'           => array( 'ar', 'en' ),
+				'indexLanguages'           => array( 'ar' ),
+				'removeStopWords'          => array( 'ar', 'en' ),
+				'ignorePlurals'            => array( 'ar', 'en' ),
+				// Customer questions include filler words (ينفع، لو) that policy pages do not repeat.
+				'removeWordsIfNoResults'   => 'allOptional',
+				'attributesForFaceting'    => array( 'filterOnly(run)' ),
+			)
+		);
+	}
+
+	/** Full rebuild of the pages/posts index used by chat store_info. */
+	public static function reindex_pages() {
+		if ( ! self::is_configured() ) {
+			return new WP_Error( 'bookapp_search_unavailable', 'Algolia مش متظبط في AI Setting.', array( 'status' => 503 ) );
+		}
+		$settings = self::apply_pages_index_settings();
+		if ( is_wp_error( $settings ) ) {
+			self::set_state( array( 'pages_error' => $settings->get_error_message() ) );
+			return $settings;
+		}
+		$synonyms = self::apply_pages_synonyms();
+		if ( is_wp_error( $synonyms ) ) {
+			self::set_state( array( 'pages_error' => $synonyms->get_error_message() ) );
+			return $synonyms;
+		}
+		$run = time();
+		$ids = array_keys( BookApp_API_AI_Extras::info_items() );
+		$indexed = self::push_pages( $ids, $run );
+		if ( is_wp_error( $indexed ) ) {
+			self::set_state( array( 'pages_error' => $indexed->get_error_message() ) );
+			return $indexed;
+		}
+		$cleared = self::request( 'POST', self::pages_index_name(), '/deleteByQuery', array( 'filters' => 'run < ' . (int) $run ) );
+		if ( is_wp_error( $cleared ) ) {
+			self::set_state( array( 'pages_error' => $cleared->get_error_message() ) );
+			return $cleared;
+		}
+		self::set_state(
+			array(
+				'pages_finished' => time(),
+				'pages_indexed'  => (int) $indexed,
+				'pages_error'    => '',
+			)
+		);
+		return (int) $indexed;
+	}
+
+	public static function sync_pages( $ids ) {
+		if ( ! self::is_configured() ) {
+			return;
+		}
+		$state = self::state();
+		$run   = ! empty( $state['pages_finished'] ) ? (int) $state['pages_finished'] : time();
+		$result = self::push_pages( array_map( 'absint', (array) $ids ), $run );
+		if ( is_wp_error( $result ) ) {
+			self::set_state( array( 'pages_error' => $result->get_error_message() ) );
+		}
+	}
+
+	private static function page_record( $post, $run ) {
+		$text = BookApp_API_AI_Extras::info_text( $post );
+		$lang = function_exists( 'pll_get_post_language' ) ? (string) pll_get_post_language( $post->ID ) : '';
+		return array(
+			'objectID' => (string) $post->ID,
+			'title'    => self::normalize( $post->post_title ),
+			'text'     => mb_substr( self::normalize( $text ), 0, 4000 ),
+			'type'     => $post->post_type,
+			'url'      => get_permalink( $post ),
+			'lang'     => $lang,
+			'date'     => get_post_time( 'U', true, $post ),
+			'run'      => (int) $run,
+		);
+	}
+
+	private static function push_pages( array $ids, $run ) {
+		$items    = BookApp_API_AI_Extras::info_items();
+		$requests = array();
+		$indexed  = 0;
+		foreach ( $ids as $id ) {
+			$id = (int) $id;
+			if ( isset( $items[ $id ] ) ) {
+				$requests[] = array(
+					'action' => 'updateObject',
+					'body'   => self::page_record( $items[ $id ], $run ),
+				);
+				++$indexed;
+			} else {
+				$requests[] = array(
+					'action' => 'deleteObject',
+					'body'   => array( 'objectID' => (string) $id ),
+				);
+			}
+		}
+		if ( ! $requests ) {
+			return 0;
+		}
+		$result = self::request( 'POST', self::pages_index_name(), '/batch', array( 'requests' => $requests ) );
+		return is_wp_error( $result ) ? $result : $indexed;
+	}
+
+	/** Colloquial store-policy words Algolia should treat as the same term. */
+	private static function apply_pages_synonyms() {
+		return self::request(
+			'POST',
+			self::pages_index_name(),
+			'/synonyms/batch?replaceExistingSynonyms=true',
+			array(
+				array(
+					'objectID' => 'bookapp-refund',
+					'type'     => 'synonym',
+					'synonyms' => array( 'ارجع', 'ارجاع', 'رجوع', 'استرجاع', 'استرداد', 'مرتجع', 'ترجيع' ),
+				),
+				array(
+					'objectID' => 'bookapp-shipping',
+					'type'     => 'synonym',
+					'synonyms' => array( 'شحن', 'توصيل' ),
+				),
+				array(
+					'objectID' => 'bookapp-privacy',
+					'type'     => 'synonym',
+					'synonyms' => array( 'خصوصيه', 'privacy' ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Search indexed store pages and articles.
+	 *
+	 * @return array|WP_Error { ids, total }
+	 */
+	public static function search_pages( $query, $limit = 5 ) {
+		if ( ! self::pages_ready() ) {
+			$built = self::reindex_pages();
+			if ( is_wp_error( $built ) ) {
+				return $built;
+			}
+		}
+		$body = array(
+			'query'       => self::normalize( $query ),
+			'hitsPerPage' => max( 1, min( 8, (int) $limit ) ),
+		);
+		$data = self::request( 'POST', self::pages_index_name(), '/query', $body, true );
+		// New indexes can lag on the DSN host right after the first write.
+		if ( is_wp_error( $data ) && false !== strpos( $data->get_error_message(), 'does not exist' ) ) {
+			$data = self::request( 'POST', self::pages_index_name(), '/query', $body, false );
+		}
+		if ( is_wp_error( $data ) ) {
+			return $data;
+		}
+		$ids = array();
+		foreach ( isset( $data['hits'] ) ? $data['hits'] : array() as $hit ) {
+			$ids[] = (int) $hit['objectID'];
+		}
+		return array(
+			'ids'   => $ids,
+			'total' => isset( $data['nbHits'] ) ? (int) $data['nbHits'] : count( $ids ),
 		);
 	}
 }
