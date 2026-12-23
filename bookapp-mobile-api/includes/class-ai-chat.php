@@ -428,7 +428,7 @@ class BookApp_API_AI_Chat {
 		$text = preg_replace( '/\[([^\]]*)\]\([^)]*\)/u', '$1', (string) $text );
 		$text = preg_replace( '~https?://\S+~u', '', $text );
 		// Closing offers of help, which the prompt forbids but the model still adds.
-		$help = preg_replace( '/^\s*(?:لو|إذا|اذا)\s+(?:عايز|عاوز|حابب|محتاج|كنت|تحب).*(?:قول|قولي|اسأل|أساعد|اساعد).*$/mu', '', $text );
+		$help = preg_replace( '/^\s*(?:لو|إذا|اذا)\s+(?:عايز|عاوز|حابب|محتاج|كنت|تحب|عجبك|أعجبك|اعجبك).*(?:قول|قولي|اسأل|أساعد|اساعد).*$/mu', '', $text );
 		$text = ( is_string( $help ) && '' !== trim( $help ) ) ? $help : $text;
 		return trim( preg_replace( '/\n{2,}/', "\n", str_replace( '**', '', $text ) ) );
 	}
