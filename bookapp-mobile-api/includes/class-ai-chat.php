@@ -499,7 +499,7 @@ class BookApp_API_AI_Chat {
 		if ( preg_match( '/\p{Arabic}/u', $message ) || ! preg_match( '/[A-Za-z]{4,}/', $message ) || preg_match( '/[A-Za-z][23579]|[23579][A-Za-z]/', $message ) ) {
 			return '';
 		}
-		return "\n\n(The customer writes in English, so answer in English, translating Arabic information. The store data is Arabic: when calling tools, write author names, book titles and search words in Arabic script.)";
+		return "\n\n(The customer writes in English, so answer in English, translating Arabic information. English is fully supported: never say you can only help in Arabic, and answer a greeting with a short greeting. The store data is Arabic: when calling tools, write author names, book titles and search words in Arabic script.)";
 	}
 
 	/**
@@ -1133,7 +1133,7 @@ class BookApp_API_AI_Chat {
 		}
 		if ( $reported_total > count( $books ) ) {
 			$out['note'] = ( isset( $out['note'] ) ? $out['note'] . ' ' : '' )
-				. 'More books exist than the cards shown; the app may offer a view-all button. Mention that briefly.';
+				. 'More books exist than the cards shown; a view-all button is shown under the cards. Mention that briefly, without saying it is in the app (customers also chat on the website).';
 			// Filter-only browsing has an exact total; a text search total is only a rough match count.
 			$out['note'] .= array( '' ) === $phrases
 				? ' The store has ' . $reported_total . ' such books and ' . count( $books ) . ' of them are shown: state both numbers (e.g. «عندنا ' . $reported_total . '، ودول ' . count( $books ) . ' منهم»). Never call the number limited.'
