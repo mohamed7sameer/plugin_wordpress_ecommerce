@@ -9,7 +9,7 @@
 
 /* Floating launcher */
 .ba-chat .ba-chat__toggle { display: grid; place-items: center; width: 62px; height: 62px; min-height: 0; margin: 0; border-radius: 50%; border: 0; background: transparent; color: #fff; font-size: 24px; line-height: 1; padding: 0; text-transform: none; box-shadow: none; cursor: pointer; transition: transform .2s; }
-.ba-chat .ba-chat__toggle img { width: 100%; height: 100%; display: block; border-radius: 0; }
+.ba-chat .ba-chat__toggle img { width: 100%; height: 100%; display: block; border-radius: 0; filter: drop-shadow(0 6px 10px rgba(11,42,61,.35)); }
 .ba-chat .ba-chat__toggle:hover { background: transparent; box-shadow: none; transform: translateY(-2px) scale(1.06); }
 .ba-chat .ba-chat__toggle:focus, .ba-chat .ba-chat__toggle:active { background: transparent; box-shadow: none; }
 
@@ -21,7 +21,7 @@
 .ba-chat__head { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); color: var(--ink); font-weight: 800; }
 .ba-chat__brand { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; }
 .ba-chat__avatar { position: relative; display: grid; place-items: center; width: 36px; height: 36px; background: transparent; }
-.ba-chat__avatar img { width: 100%; height: 100%; display: block; }
+.ba-chat__avatar img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 3px 5px rgba(11,42,61,.3)); }
 .ba-chat__avatar::after { content: ""; position: absolute; bottom: -2px; inset-inline-end: -2px; width: 11px; height: 11px; border-radius: 50%; background: #22c55e; border: 2px solid #fff; }
 .ba-chat__tools { display: flex; align-items: center; gap: 8px; }
 .ba-chat .ba-chat__nav, .ba-chat .ba-chat__reset { display: inline-flex; align-items: center; min-height: 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font-size: 12px; font-weight: 700; line-height: 1.3; text-decoration: none; text-transform: none; cursor: pointer; transition: background-color .15s, color .15s, border-color .15s; }
