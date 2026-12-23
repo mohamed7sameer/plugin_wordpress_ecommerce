@@ -17,6 +17,8 @@ class BookApp_API_Algolia {
 	const SYNC   = 'bookapp_algolia_sync';
 	const PAGES  = 'bookapp_algolia_pages_sync';
 	const SIZE   = 200;
+	const BATCH_SIZE  = 50; // Full reindex: small enough to finish inside one request.
+	const MAX_RETRIES = 3;
 	const CACHE_VER = 'bookapp_search_cache_ver';
 
 	private static $queue = array();
@@ -24,6 +26,10 @@ class BookApp_API_Algolia {
 
 	public static function init() {
 		add_action( self::BATCH, array( __CLASS__, 'reindex_batch' ), 10, 2 );
+		// A batch that dies or times out would otherwise end the whole run.
+		add_action( 'action_scheduler_failed_action', array( __CLASS__, 'retry_batch' ) );
+		add_action( 'action_scheduler_failed_execution', array( __CLASS__, 'retry_batch' ) );
+		add_action( 'action_scheduler_unexpected_shutdown', array( __CLASS__, 'retry_batch' ) );
 		add_action( self::SYNC, array( __CLASS__, 'sync' ), 10, 1 );
 		add_action( self::PAGES, array( __CLASS__, 'sync_pages' ), 10, 1 );
 		add_action( 'save_post_page', array( __CLASS__, 'queue_info' ), 20, 1 );
@@ -288,7 +294,7 @@ class BookApp_API_Algolia {
 				$wpdb->prepare(
 					"SELECT ID FROM {$wpdb->posts} WHERE post_type = 'product' AND post_status = 'publish' AND ID > %d ORDER BY ID ASC LIMIT %d",
 					(int) $after_id,
-					self::SIZE
+					self::BATCH_SIZE
 				)
 			)
 		);
@@ -313,6 +319,30 @@ class BookApp_API_Algolia {
 		}
 		self::set_state( array( 'indexed' => (int) $state['indexed'] + $indexed ) );
 		as_enqueue_async_action( self::BATCH, array( max( $ids ), (int) $run ), self::GROUP );
+	}
+
+	/** Queue a failed reindex batch again, a few times at most. */
+	public static function retry_batch( $action_id ) {
+		if ( ! class_exists( 'ActionScheduler' ) ) {
+			return;
+		}
+		$action = ActionScheduler::store()->fetch_action( $action_id );
+		if ( self::BATCH !== $action->get_hook() ) {
+			return;
+		}
+		$args  = array_values( $action->get_args() );
+		$state = self::state();
+		if ( 2 !== count( $args ) || empty( $state['running'] ) || (int) $state['running'] !== (int) $args[1] ) {
+			return;
+		}
+		$key   = 'bookapp_algolia_retry_' . (int) $args[1] . '_' . (int) $args[0];
+		$tries = (int) get_transient( $key );
+		if ( $tries >= self::MAX_RETRIES ) {
+			self::set_state( array( 'running' => 0, 'error' => 'Reindex stopped after product ' . (int) $args[0] ) );
+			return;
+		}
+		set_transient( $key, $tries + 1, DAY_IN_SECONDS );
+		as_enqueue_async_action( self::BATCH, $args, self::GROUP );
 	}
 
 	public static function queue( $product ) {
