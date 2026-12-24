@@ -455,7 +455,20 @@ class BookApp_API_AI_Chat {
 		// Each numbered line goes with its detail lines (indented or bulleted), or price and publisher are left orphaned.
 		$short = preg_replace( '/^[ \t]*[0-9\x{0660}-\x{0669}]+[ \t]*[.)\-].*(?:\R+(?:[ \t]+|[-•])(?![ \t]*[0-9\x{0660}-\x{0669}]).*)*/mu', '', $text );
 		$short = trim( preg_replace( '/\n{2,}/', "\n", (string) $short ) );
-		return '' === $short ? $text : $short;
+		if ( '' === $short ) {
+			return $text;
+		}
+		// «…، منهم:» with no titles under it: the cards replaced the list, so close the sentence.
+		$end    = '(?=[ \t]*$(?!\R[ \t]*[-•]))';
+		$closed = preg_replace(
+			array(
+				'/[ \t]*[،,]?[ \t]*(?:و[ \t]*)?(?:من[ \t]+)?(?:بينهم|بينها|ضمنهم|ضمنها|منهم|منها)[ \t]*[:：]' . $end . '/mu',
+				'/((?:العناوين|عناوين|الكتب|كالتالي|وهي|وهما)[^:：.\n]{0,20}?)[ \t]*[:：]' . $end . '/mu',
+			),
+			array( '.', '$1.' ),
+			$short
+		);
+		return is_string( $closed ) ? $closed : $short;
 	}
 
 	private static function within_rate_limit() {
