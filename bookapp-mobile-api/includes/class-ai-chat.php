@@ -1103,7 +1103,8 @@ class BookApp_API_AI_Chat {
 		// Rank fusion: books hit by several phrases come first. With several
 		// phrases a book found by only one of them must be in its top 3, so one
 		// vague phrase cannot pad the list with unrelated books.
-		$multi  = count( $lists ) > 1;
+		// Phrases that found nothing do not count, or a single useful phrase is cut to 3 books.
+		$multi  = count( array_filter( $lists ) ) > 1;
 		$scores = array();
 		$hits   = array();
 		foreach ( $lists as $usable ) {
