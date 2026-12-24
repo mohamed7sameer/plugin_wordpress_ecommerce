@@ -347,6 +347,12 @@ class BookApp_API_AI_Chat {
 
 	/** Store-page URL for a browse action (category/brand/author/publisher archive, else product search). */
 	private static function browse_url( array $browse ) {
+		$url = self::listing_url( $browse );
+		// WoodMart's own filter for discounted products.
+		return empty( $browse['on_sale'] ) ? $url : add_query_arg( 'stock_status', 'onsale', $url );
+	}
+
+	private static function listing_url( array $browse ) {
 		$map = array(
 			'category_id'  => 'product_cat',
 			'brand_id'     => 'product_brand',
@@ -411,6 +417,7 @@ class BookApp_API_AI_Chat {
 			'newest'       => ! empty( self::$browse['newest'] ),
 			'year_from'    => isset( self::$browse['year_from'] ) ? (int) self::$browse['year_from'] : 0,
 			'year_to'      => isset( self::$browse['year_to'] ) ? (int) self::$browse['year_to'] : 0,
+			'on_sale'      => ! empty( self::$browse['on_sale'] ),
 			'url'          => self::browse_url( self::$browse ),
 		);
 	}
@@ -471,6 +478,7 @@ class BookApp_API_AI_Chat {
 			. self::catalog_guide_text() . "\n"
 			. "- لو سأل عن الأقسام الرئيسية نادِ store_sections واذكر الأسماء من النتيجة.\n"
 			. "- «كتب مستعملة» = سور الأزبكية. «طبعات نادرة/قديمة/نوادر» = طبعات نادرة. «إصدارات حديثة» = إصدارات جديدة. ابحث بـ category_id الصحيح عبر search_books واعرض كروت (ما تكتفيش بعدد التصنيف).\n"
+			. "- «خصومات» أو «عروض» أو «تخفيضات» أو «كتب عليها خصم»: نادِ search_books بـ on_sale=true (ومعاه category_id أو author_id لو حدد) واعرض كروت. ما تقولش إن معلومات الخصومات مش متاحة، وما تخترعش نسبة خصم أو كوبون.\n"
 			. "- لو year_from/year_to رجّعوا 0 كتب: قل إن تغطية سنة النشر عندنا جزئية (مش كل الكتب ليها سنة)، واعرض بديل زي طبعات نادرة أو بحث بالموضوع — لا تقول «مفيش كتب من الحقبة دي» وكأن المتجر فاضي.\n"
 			. "- «كتب عن الأطفال» أو «عن التربية» = موضوع الكتاب (queries عن تربية/علم نفس الطفل…)، مش قصص يقرأها الأطفال. «كتب للأطفال» أو «يقرأها الأطفال» = فئة عمرية: list_terms لتصنيف مناسب ثم search_books. لو غامض اسأل جملة واحدة.\n"
 			. "- سؤال دليل أو مقال («قصص أطفال حسب العمر»، «أبدأ منين»، «من أين تبدأ»، «دليل»، سلسلة أو مجلة أو كاتب «عن إيه»): نادِ store_info بـ q = سؤال العميل وجاوب من المقال. search_books أو series_lookup بعد كده بس لو العميل طلب كتبًا يشتريها أو يشوف المتاح.\n"
@@ -644,6 +652,10 @@ class BookApp_API_AI_Chat {
 					'category_id'  => $id,
 					'brand_id'     => $id,
 					'newest'       => array( 'type' => 'boolean' ),
+					'on_sale'      => array(
+						'type'        => 'boolean',
+						'description' => 'Only discounted books (books with a sale price). Combine with category_id, author_id and the other filters.',
+					),
 					'year_from'    => array(
 						'type'        => 'integer',
 						'description' => 'Publication year lower bound (e.g. 1990 for the nineties). Only books with a known year match.',
@@ -1035,6 +1047,50 @@ class BookApp_API_AI_Chat {
 		return end( $prev );
 	}
 
+	/** Newest discounted in-stock books matching the term filters, with the full count. */
+	private static function sale_browse( array $sale, array $filters ) {
+		if ( ! $sale ) {
+			return array( 'ids' => array(), 'total' => 0 );
+		}
+		$taxonomies = array(
+			'author'    => 'pa_writer',
+			'publisher' => 'pa_publisher',
+			'category'  => 'product_cat',
+			'brand'     => 'product_brand',
+		);
+		$tax_query  = array();
+		foreach ( $taxonomies as $key => $taxonomy ) {
+			if ( $filters[ $key ] ) {
+				$tax_query[] = array(
+					'taxonomy' => $taxonomy,
+					'terms'    => array( $filters[ $key ] ),
+				);
+			}
+		}
+		$query = new WP_Query(
+			array(
+				'post_type'      => 'product',
+				'post_status'    => 'publish',
+				'has_password'   => false,
+				'post__in'       => $sale,
+				'fields'         => 'ids',
+				'posts_per_page' => $filters['per_page'],
+				'orderby'        => 'date',
+				'order'          => 'DESC',
+				'tax_query'      => $tax_query, // phpcs:ignore WordPress.DB.SlowDBQuery
+				'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery
+					array(
+						'key'     => '_stock_status',
+						'value'   => 'outofstock',
+						'compare' => '!=',
+					),
+					BookApp_API_Visibility::product_meta_clause(),
+				),
+			)
+		);
+		return array( 'ids' => $query->posts, 'total' => (int) $query->found_posts );
+	}
+
 	private static function search_books( array $args ) {
 		$limit   = max( 1, min( self::MAX_CARDS, empty( $args['limit'] ) ? 6 : absint( $args['limit'] ) ) );
 		$phrases = array();
@@ -1075,12 +1131,24 @@ class BookApp_API_AI_Chat {
 			// A few extra: hidden or out-of-stock hits are dropped below.
 			'per_page'  => min( 50, $limit + 4 + count( self::$skip ) ),
 		);
+		// A named book is looked up whether it is discounted or not.
+		$on_sale = ! empty( $args['on_sale'] ) && '' === $wanted;
+		$sale    = $on_sale ? array_map( 'absint', (array) wc_get_product_ids_on_sale() ) : array();
 
 		$lists = array();
 		$total = 0;
 		$empty = array();
 		foreach ( $phrases as $phrase ) {
-			$result = BookApp_API_Algolia::search( array( 'q' => $phrase ) + $filters );
+			// Algolia has no discount filter: plain browsing asks WordPress, a text or year search keeps its discounted hits.
+			if ( $on_sale && '' === $phrase && ! $year_from && ! $year_to ) {
+				$result = self::sale_browse( $sale, $filters );
+			} else {
+				$result = BookApp_API_Algolia::search( array( 'q' => $phrase, 'per_page' => $on_sale ? 50 : $filters['per_page'] ) + $filters );
+				if ( $on_sale && ! is_wp_error( $result ) ) {
+					$result['ids']   = array_values( array_intersect( array_map( 'absint', $result['ids'] ), $sale ) );
+					$result['total'] = count( $result['ids'] );
+				}
+			}
 			if ( is_wp_error( $result ) ) {
 				if ( ! $lists ) {
 					return array( 'error' => 'search_unavailable' );
@@ -1190,6 +1258,11 @@ class BookApp_API_AI_Chat {
 			$out['note'] = ( isset( $out['note'] ) ? $out['note'] . ' ' : '' )
 				. 'Fewer books than requested exist for these phrases. Say the real number, or search once more with related phrases.';
 		}
+		if ( $on_sale ) {
+			$out['on_sale'] = true;
+			$out['note']    = ( isset( $out['note'] ) ? $out['note'] . ' ' : '' )
+				. ( $books ? 'These books are discounted.' : 'No discounted books matched. Say so plainly; you may call search_books with only on_sale to show other discounted books.' );
+		}
 		if ( $reported_total > count( $books ) ) {
 			$out['note'] = ( isset( $out['note'] ) ? $out['note'] . ' ' : '' )
 				. 'More books exist than the cards shown; a view-all button is shown under the cards. Mention that briefly, without saying it is in the app (customers also chat on the website).';
@@ -1207,6 +1280,7 @@ class BookApp_API_AI_Chat {
 				'newest'       => 'newest' === $filters['sort'],
 				'year_from'    => $year_from,
 				'year_to'      => $year_to,
+				'on_sale'      => $on_sale,
 			);
 		}
 		return $out;
