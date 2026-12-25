@@ -22,6 +22,9 @@ class BookApp_API_AI_Chat {
 	private static $actions = array();
 	private static $links   = array();
 	private static $browse  = null; // Last search filters for a "view all" action.
+
+	/** A price-filtered search for a topic already found books in this reply. */
+	private static $priced_topic = false;
 	private static $skip = array();
 	private static $cart_token = '';
 
@@ -115,6 +118,7 @@ class BookApp_API_AI_Chat {
 		self::$actions = array();
 		self::$links   = array();
 		self::$browse  = null;
+		self::$priced_topic = false;
 		self::$skip    = self::seen_when_asking_more( $message, $history );
 		self::link_history_terms( $history );
 		self::link_catalog_sections();
@@ -155,7 +159,10 @@ class BookApp_API_AI_Chat {
 					self::show_mentioned( $history, $text );
 				}
 				// «دول 6 منهم» with no tool call leaves the customer without any card: make it search once.
-				if ( ! self::$cards && ! $retried && $round < self::MAX_ROUNDS - 2 && preg_match( '/\d+\s*منهم/u', $text ) ) {
+				// The same for «لقيت شوية كتب…» said on the first round, before any tool ran.
+				$claims = preg_match( '/\d+\s*منهم/u', $text )
+					|| ( 0 === $round && preg_match( '/لقيت\s+(?:\S+\s+){0,2}(?:كتب|كتاب|كتابين|مجموعة)|(?:دي|دول)\s+بعض\s+الكتب/u', $text ) );
+				if ( ! self::$cards && ! $retried && $round < self::MAX_ROUNDS - 2 && $claims ) {
 					$retried    = true;
 					$messages[] = array(
 						'role'    => 'system',
@@ -492,6 +499,7 @@ class BookApp_API_AI_Chat {
 			. "- لو سأل عن الأقسام الرئيسية نادِ store_sections واذكر الأسماء من النتيجة.\n"
 			. "- «كتب مستعملة» = سور الأزبكية. «طبعات نادرة/قديمة/نوادر» = طبعات نادرة. «إصدارات حديثة» = إصدارات جديدة. ابحث بـ category_id الصحيح عبر search_books واعرض كروت (ما تكتفيش بعدد التصنيف).\n"
 			. "- «خصومات» أو «عروض» أو «تخفيضات» أو «كتب عليها خصم»: نادِ search_books بـ on_sale=true (ومعاه category_id أو author_id لو حدد) واعرض كروت. ما تقولش إن معلومات الخصومات مش متاحة، وما تخترعش نسبة خصم أو كوبون.\n"
+			. "- السعر: «أقل من 70» = search_books بـ max_price=70 (و«أكتر من» = min_price)، ومعاه نفس الموضوع اللي الكلام عليه (queries أو category_id). نداء واحد بس: لو رجّع كتب ما تبحثش تاني من غير الموضوع. «رخيص» من غير رقم = max_price=100 وقل إنها لحد 100 جنيه. الخصم مش معناه رخيص. ما تقولش إن الكتب في حدود سعر إلا لو الأداة رجّعت price_filter.\n"
 			. "- لو year_from/year_to رجّعوا 0 كتب: قل إن تغطية سنة النشر عندنا جزئية (مش كل الكتب ليها سنة)، واعرض بديل زي طبعات نادرة أو بحث بالموضوع — لا تقول «مفيش كتب من الحقبة دي» وكأن المتجر فاضي.\n"
 			. "- «كتب عن الأطفال» أو «عن التربية» = موضوع الكتاب (queries عن تربية/علم نفس الطفل…)، مش قصص يقرأها الأطفال. «كتب للأطفال» أو «يقرأها الأطفال» = فئة عمرية: list_terms لتصنيف مناسب ثم search_books. لو غامض اسأل جملة واحدة.\n"
 			. "- سؤال دليل أو مقال («قصص أطفال حسب العمر»، «أبدأ منين»، «من أين تبدأ»، «دليل»، سلسلة أو مجلة أو كاتب «عن إيه»): نادِ store_info بـ q = سؤال العميل وجاوب من المقال. search_books أو series_lookup بعد كده بس لو العميل طلب كتبًا يشتريها أو يشوف المتاح.\n"
@@ -668,6 +676,14 @@ class BookApp_API_AI_Chat {
 					'on_sale'      => array(
 						'type'        => 'boolean',
 						'description' => 'Only discounted books (books with a sale price). Combine with category_id, author_id and the other filters.',
+					),
+					'min_price'    => array(
+						'type'        => 'number',
+						'description' => 'Lowest price in EGP.',
+					),
+					'max_price'    => array(
+						'type'        => 'number',
+						'description' => 'Highest price in EGP (e.g. 70 for "less than 70"). Combine with the topic filters.',
 					),
 					'year_from'    => array(
 						'type'        => 'integer',
@@ -1060,9 +1076,9 @@ class BookApp_API_AI_Chat {
 		return end( $prev );
 	}
 
-	/** Newest discounted in-stock books matching the term filters, with the full count. */
-	private static function sale_browse( array $sale, array $filters ) {
-		if ( ! $sale ) {
+	/** Newest in-stock books matching the discount, price and term filters, with the full count. $sale null = any price. */
+	private static function filter_browse( $sale, array $filters, $min, $max ) {
+		if ( array() === $sale ) {
 			return array( 'ids' => array(), 'total' => 0 );
 		}
 		$taxonomies = array(
@@ -1080,25 +1096,34 @@ class BookApp_API_AI_Chat {
 				);
 			}
 		}
+		$meta = array(
+			array(
+				'key'     => '_stock_status',
+				'value'   => 'outofstock',
+				'compare' => '!=',
+			),
+			BookApp_API_Visibility::product_meta_clause(),
+		);
+		if ( $min || $max ) {
+			$meta[] = array(
+				'key'     => '_price',
+				'value'   => array( $min, $max ? $max : PHP_INT_MAX ),
+				'compare' => 'BETWEEN',
+				'type'    => 'DECIMAL(12,2)',
+			);
+		}
 		$query = new WP_Query(
 			array(
 				'post_type'      => 'product',
 				'post_status'    => 'publish',
 				'has_password'   => false,
-				'post__in'       => $sale,
+				'post__in'       => null === $sale ? array() : $sale,
 				'fields'         => 'ids',
 				'posts_per_page' => $filters['per_page'],
 				'orderby'        => 'date',
 				'order'          => 'DESC',
 				'tax_query'      => $tax_query, // phpcs:ignore WordPress.DB.SlowDBQuery
-				'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery
-					array(
-						'key'     => '_stock_status',
-						'value'   => 'outofstock',
-						'compare' => '!=',
-					),
-					BookApp_API_Visibility::product_meta_clause(),
-				),
+				'meta_query'     => $meta, // phpcs:ignore WordPress.DB.SlowDBQuery
 			)
 		);
 		return array( 'ids' => $query->posts, 'total' => (int) $query->found_posts );
@@ -1146,19 +1171,40 @@ class BookApp_API_AI_Chat {
 		);
 		// A named book is looked up whether it is discounted or not.
 		$on_sale = ! empty( $args['on_sale'] ) && '' === $wanted;
-		$sale    = $on_sale ? array_map( 'absint', (array) wc_get_product_ids_on_sale() ) : array();
+		$sale    = $on_sale ? array_map( 'absint', (array) wc_get_product_ids_on_sale() ) : null;
+		$min     = '' === $wanted && isset( $args['min_price'] ) ? max( 0, (float) $args['min_price'] ) : 0;
+		$max     = '' === $wanted && isset( $args['max_price'] ) ? max( 0, (float) $args['max_price'] ) : 0;
+		$priced  = $min > 0 || $max > 0;
+		// The model often adds a second, topic-less search (all novels under 70 after horror under 70): keep the topic cards.
+		if ( $priced && self::$priced_topic && array( '' ) === $phrases ) {
+			return array( 'skipped' => true, 'note' => 'The earlier search already answered with books on the topic. Answer from those.' );
+		}
 
 		$lists = array();
 		$total = 0;
 		$empty = array();
 		foreach ( $phrases as $phrase ) {
-			// Algolia has no discount filter: plain browsing asks WordPress, a text or year search keeps its discounted hits.
-			if ( $on_sale && '' === $phrase && ! $year_from && ! $year_to ) {
-				$result = self::sale_browse( $sale, $filters );
+			// Algolia has no discount or price filter: plain browsing asks WordPress, a text or year search filters its hits.
+			if ( ( $on_sale || $priced ) && '' === $phrase && ! $year_from && ! $year_to ) {
+				$result = self::filter_browse( $sale, $filters, $min, $max );
 			} else {
-				$result = BookApp_API_Algolia::search( array( 'q' => $phrase, 'per_page' => $on_sale ? 50 : $filters['per_page'] ) + $filters );
-				if ( $on_sale && ! is_wp_error( $result ) ) {
-					$result['ids']   = array_values( array_intersect( array_map( 'absint', $result['ids'] ), $sale ) );
+				$result = BookApp_API_Algolia::search( array( 'q' => $phrase, 'per_page' => $on_sale || $priced ? 50 : $filters['per_page'] ) + $filters );
+				if ( ( $on_sale || $priced ) && ! is_wp_error( $result ) ) {
+					$ids = array_map( 'absint', $result['ids'] );
+					if ( $on_sale ) {
+						$ids = array_intersect( $ids, $sale );
+					}
+					if ( $priced ) {
+						$ids = array_filter(
+							$ids,
+							static function ( $id ) use ( $min, $max ) {
+								$product = wc_get_product( $id );
+								$price   = $product ? (float) $product->get_price() : 0;
+								return $price > 0 && $price >= $min && ( ! $max || $price <= $max );
+							}
+						);
+					}
+					$result['ids']   = array_values( $ids );
 					$result['total'] = count( $result['ids'] );
 				}
 			}
@@ -1276,14 +1322,27 @@ class BookApp_API_AI_Chat {
 			$out['note']    = ( isset( $out['note'] ) ? $out['note'] . ' ' : '' )
 				. ( $books ? 'These books are discounted.' : 'No discounted books matched. Say so plainly; you may call search_books with only on_sale to show other discounted books.' );
 		}
+		if ( $priced ) {
+			$out['price_filter'] = array( 'min' => $min, 'max' => $max );
+			// The product list API has no price filter, so a view-all button would show books outside the budget.
+			self::$browse = null;
+			if ( $books && array( '' ) !== $phrases ) {
+				self::$priced_topic = true;
+			}
+			if ( $books ) {
+				$out['note'] = ( isset( $out['note'] ) ? $out['note'] . ' ' : '' ) . 'These cards answer the request: do not search again, a new search would replace them.';
+			}
+		}
 		if ( $reported_total > count( $books ) ) {
 			$out['note'] = ( isset( $out['note'] ) ? $out['note'] . ' ' : '' )
-				. 'More books exist than the cards shown; a view-all button is shown under the cards. Mention that briefly, without saying it is in the app (customers also chat on the website).';
+				. ( $priced
+					? 'More books match than the cards shown. There is no view-all button: do not mention one.'
+					: 'More books exist than the cards shown; a view-all button is shown under the cards. Mention that briefly, without saying it is in the app (customers also chat on the website).' );
 			// Filter-only browsing has an exact total; a text search total is only a rough match count.
 			$out['note'] .= array( '' ) === $phrases
 				? ' The store has ' . $reported_total . ' such books and ' . count( $books ) . ' of them are shown: state both numbers (e.g. «عندنا ' . $reported_total . '، ودول ' . count( $books ) . ' منهم»). Never call the number limited.'
 				: ' Do not state how many books exist and never call them few or limited: say these are some of them.';
-			self::$browse = array(
+			self::$browse = $priced ? null : array(
 				'total'        => $reported_total,
 				'q'            => isset( $phrases[0] ) ? $phrases[0] : '',
 				'category_id'  => $filters['category'],

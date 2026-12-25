@@ -957,6 +957,16 @@ Content-Type: application/json
 # when total > cards: actions[] may include {type:"browse", label, total, q, category_id, author_id, publisher_id, brand_id, newest, year_from, year_to, url}.
 # v1.22.1: browse.url = category/brand/author/publisher archive (or product search); web chat.js renders «عرض كل النتائج».
 # v1.23.13: chat answers discount questions; browse has on_sale (bool). App: add on_sale=true to the store products request. Web url gets stock_status=onsale.
+# v1.23.15: chat filters by price (min_price/max_price). No browse action on price-filtered answers.
+### Chat: books under a price
+POST {{bookapp}}/ai/chat
+Content-Type: application/json
+
+{
+  "message": "كتب رعب أقل من 70",
+  "history": []
+}
+
 ### Chat: discounted books
 POST {{bookapp}}/ai/chat
 Content-Type: application/json
