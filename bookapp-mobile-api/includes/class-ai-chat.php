@@ -25,6 +25,8 @@ class BookApp_API_AI_Chat {
 
 	/** A price-filtered search for a topic already found books in this reply. */
 	private static $priced_topic = false;
+	/** The message names a science subject, so «رياضة» in it means maths. */
+	private static $science = false;
 	private static $skip = array();
 	private static $cart_token = '';
 
@@ -39,6 +41,7 @@ class BookApp_API_AI_Chat {
 		if ( '' === $message ) {
 			return BookApp_API_Helpers::error( 'bookapp_empty_message', 'Message is required.', 400 );
 		}
+		self::$science = self::names_science( $message );
 		// Typing «أيوه» / "yes" right after the logout question confirms it, in case the buttons are not shown.
 		$last = is_array( $history ) && $history ? end( $history ) : array();
 		$text_last = isset( $last['content'] ) ? (string) $last['content'] : '';
@@ -173,6 +176,7 @@ class BookApp_API_AI_Chat {
 				if ( self::$cards ) {
 					$text = self::without_list( $text );
 				}
+				$text = self::without_empty_headings( $text );
 				self::maybe_browse_action();
 				$text = self::with_used_books_rule( $message, $text );
 				return array(
@@ -1130,6 +1134,25 @@ class BookApp_API_AI_Chat {
 		return array( 'ids' => $query->posts, 'total' => (int) $query->found_posts );
 	}
 
+	/** A heading with nothing under it: the cards replaced its titles. */
+	private static function without_empty_headings( $text ) {
+		$short = preg_replace( '/^[ \t]*#{1,6}[ \t][^\n]*(?=\s*\z|\s*\n[ \t]*#{1,6}[ \t])/mu', '', $text );
+		$short = trim( preg_replace( '/\n{2,}/', "\n", (string) $short ) );
+		return '' === $short ? $text : $short;
+	}
+
+	private static function names_science( $text ) {
+		return (bool) preg_match( '/فيزيا|كيميا|(?<!\p{L})و?(?:ال)?علوم(?!\p{L})/u', $text );
+	}
+
+	/** «رياضة و فيزياء» is school maths, not sports: the model searches the word as typed. */
+	private static function school_maths( array $phrases ) {
+		if ( ! self::$science && ! self::names_science( implode( ' ', $phrases ) ) ) {
+			return $phrases;
+		}
+		return array_values( array_unique( preg_replace( '/(?<!\p{L})(و?(?:ال)?)رياض(?:ة|ه|ات)(?!\p{L})/u', '$1رياضيات', $phrases ) ) );
+	}
+
 	private static function search_books( array $args ) {
 		$limit   = max( 1, min( self::MAX_CARDS, empty( $args['limit'] ) ? 6 : absint( $args['limit'] ) ) );
 		$phrases = array();
@@ -1146,6 +1169,8 @@ class BookApp_API_AI_Chat {
 		// A named book is searched by its name alone: other phrases (the author) can push it out of the results.
 		if ( '' !== $wanted ) {
 			$phrases = array( $wanted );
+		} else {
+			$phrases = self::school_maths( $phrases );
 		}
 		if ( ! $phrases ) {
 			$phrases = array( '' ); // Browse with filters only.
