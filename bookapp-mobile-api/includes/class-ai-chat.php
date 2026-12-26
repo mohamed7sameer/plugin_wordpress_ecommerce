@@ -27,6 +27,8 @@ class BookApp_API_AI_Chat {
 	private static $priced_topic = false;
 	/** The message names a science subject, so «رياضة» in it means maths. */
 	private static $science = false;
+	/** Rare editions had nothing on the topic, so any cards shown afterwards are ordinary books. */
+	private static $no_rare = false;
 	private static $skip = array();
 	private static $cart_token = '';
 
@@ -122,6 +124,7 @@ class BookApp_API_AI_Chat {
 		self::$links   = array();
 		self::$browse  = null;
 		self::$priced_topic = false;
+		self::$no_rare      = false;
 		self::$skip    = self::seen_when_asking_more( $message, $history );
 		self::link_history_terms( $history );
 		self::link_catalog_sections();
@@ -178,6 +181,9 @@ class BookApp_API_AI_Chat {
 				}
 				$text = self::without_empty_headings( $text );
 				self::maybe_browse_action();
+				if ( self::$no_rare && self::$cards ) {
+					$text = self::no_rare_text( $message );
+				}
 				$text = self::with_used_books_rule( $message, $text );
 				return array(
 					'reply'    => $text,
@@ -1134,6 +1140,18 @@ class BookApp_API_AI_Chat {
 		return array( 'ids' => $query->posts, 'total' => (int) $query->found_posts );
 	}
 
+	/** Fixed wording: the model keeps calling these ordinary books «قديمة». */
+	private static function no_rare_text( $message ) {
+		$arabic = preg_match( '/\p{Arabic}/u', $message );
+		$text   = $arabic
+			? 'مالقيتش طبعات نادرة أو قديمة في الموضوع ده. الكتب المعروضة كتب عادية مش طبعات نادرة.'
+			: 'I found no rare or old editions on this topic. The books shown are regular ones, not rare editions.';
+		if ( in_array( 'browse', array_column( self::$actions, 'type' ), true ) ) {
+			$text .= $arabic ? ' وفيه كتب أكتر من زرار عرض كل النتائج.' : ' Use the view-all button to see more.';
+		}
+		return $text;
+	}
+
 	/** A heading with nothing under it: the cards replaced its titles. */
 	private static function without_empty_headings( $text ) {
 		$short = preg_replace( '/^[ \t]*#{1,6}[ \t][^\n]*(?=\s*\z|\s*\n[ \t]*#{1,6}[ \t])/mu', '', $text );
@@ -1318,6 +1336,10 @@ class BookApp_API_AI_Chat {
 					}
 				}
 			}
+		}
+
+		if ( 197 === $filters['category'] && '' === $wanted && array( '' ) !== $phrases ) {
+			self::$no_rare = ! $books;
 		}
 
 		$reported_total = count( $phrases ) > 1 ? max( count( $books ), $total ) : $total;
