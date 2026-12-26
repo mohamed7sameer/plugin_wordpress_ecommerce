@@ -176,6 +176,15 @@ class BookApp_API_AI_Chat {
 					);
 					continue;
 				}
+				// «كتاب … مش متوفر» on the first round was never checked against the store: make it search once.
+				if ( 0 === $round && ! self::$cards && ! $retried && preg_match( '/كتاب[^.؟!\n]{0,80}?(?:مش|غير)\s+(?:متوفر|متاح|موجود)(?!\s+لل)/u', $text ) ) {
+					$retried    = true;
+					$messages[] = array(
+						'role'    => 'system',
+						'content' => 'You said a book is not available but you did not search. If the customer asked for a book, call search_books now with title = the book name, then answer from the result. Otherwise repeat your answer.',
+					);
+					continue;
+				}
 				if ( self::$cards ) {
 					$text = self::without_list( $text );
 				}
