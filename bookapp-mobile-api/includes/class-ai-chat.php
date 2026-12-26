@@ -1374,6 +1374,10 @@ class BookApp_API_AI_Chat {
 			$out['note'] = ( isset( $out['note'] ) ? $out['note'] . ' ' : '' )
 				. 'Fewer books than requested exist for these phrases. Say the real number, or search once more with related phrases.';
 		}
+		// Descriptive phrases («كتب عن التغيير والتحول») match nothing while one keyword does: ask for keywords before «مفيش».
+		if ( ! $books && '' === $wanted && array( '' ) !== $phrases && ! $on_sale && ! $priced ) {
+			$out['note'] = 'Nothing matched these phrases because they are too long. Call search_books again now with queries of single keywords (like «المستقبل», «الفلسفة»), without words like «كتب عن». Only say there are none if that also returns nothing.';
+		}
 		if ( $on_sale ) {
 			$out['on_sale'] = true;
 			$out['note']    = ( isset( $out['note'] ) ? $out['note'] . ' ' : '' )
