@@ -1205,6 +1205,10 @@ class BookApp_API_AI_Chat {
 		}
 		$phrases = array_slice( array_values( array_unique( array_filter( array_map( 'sanitize_text_field', $phrases ) ) ) ), 0, self::MAX_QUERIES );
 		$wanted  = isset( $args['title'] ) && is_string( $args['title'] ) ? sanitize_text_field( $args['title'] ) : '';
+		// Customers type «ف» for «في»; a strict search needs every word, so the book is missed.
+		$slang_fi = '/(?<!\p{L})ف(?=\s+\p{L})/u';
+		$phrases  = preg_replace( $slang_fi, 'في', $phrases );
+		$wanted   = preg_replace( $slang_fi, 'في', $wanted );
 		// A named book is searched by its name alone: other phrases (the author) can push it out of the results.
 		if ( '' !== $wanted ) {
 			$phrases = array( $wanted );

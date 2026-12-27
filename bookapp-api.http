@@ -983,6 +983,7 @@ Content-Type: application/json
 # v1.23.3: answers about returns always state that used books cannot be returned or exchanged.
 # v1.23.2: an English question is answered in English even when the source page is Arabic.
 # v1.23.22: a short "ok"/"yes" keeps the language of the last user message in history.
+# v1.23.23: a standalone «ف» in a book search is read as «في».
 # v1.23.1: a named book is searched by its title alone; price/publisher lines leave the reply together with their numbered line. Same response shape.
 ### AI chat - refund policy via page search (store_info q)
 POST {{bookapp}}/ai/chat
