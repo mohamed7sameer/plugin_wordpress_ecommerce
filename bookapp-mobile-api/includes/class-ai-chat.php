@@ -140,7 +140,7 @@ class BookApp_API_AI_Chat {
 		);
 		$messages[] = array(
 			'role'    => 'user',
-			'content' => $message . self::language_note( $message ),
+			'content' => $message . self::language_note( $message, $history ),
 		);
 
 		$retried = false;
@@ -601,7 +601,19 @@ class BookApp_API_AI_Chat {
 	 * model ignores an "if it is English" rule: give a direct order with the message.
 	 * Franco-Arabic (letters mixed with 2/3/5/7/9) is left to the prompt.
 	 */
-	private static function language_note( $message ) {
+	private static function language_note( $message, $history = array() ) {
+		// "ok" or "yes" says nothing about the language: follow the customer's last real message.
+		if ( preg_match( '/^\W*(?:ok|okay|yes|no|yep|hi|hey|thx)\W*$/i', $message ) ) {
+			foreach ( array_reverse( self::clean_history( $history ) ) as $item ) {
+				if ( 'user' === $item['role'] && '' !== self::language_note( $item['content'] ) ) {
+					$message = $item['content'];
+					break;
+				}
+				if ( 'user' === $item['role'] && preg_match( '/\p{Arabic}/u', $item['content'] ) ) {
+					break;
+				}
+			}
+		}
 		if ( preg_match( '/\p{Arabic}/u', $message ) || ! preg_match( '/[A-Za-z]{4,}/', $message ) || preg_match( '/[A-Za-z][23579]|[23579][A-Za-z]/', $message ) ) {
 			return '';
 		}
