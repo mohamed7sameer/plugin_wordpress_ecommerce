@@ -19,6 +19,8 @@ class BookApp_API_AI_Chat {
 	const MAX_QUERIES = 8;  // Search phrases per search_books call.
 
 	private static $cards   = array();
+	/** True once search_books ran in this request. */
+	private static $searched = false;
 	private static $actions = array();
 	private static $links   = array();
 	private static $browse  = null; // Last search filters for a "view all" action.
@@ -120,6 +122,7 @@ class BookApp_API_AI_Chat {
 		}
 
 		self::$cards   = array();
+		self::$searched = false;
 		self::$actions = array();
 		self::$links   = array();
 		self::$browse  = null;
@@ -1318,7 +1321,8 @@ class BookApp_API_AI_Chat {
 		$ids = array_slice( array_keys( $scores ), 0, $limit );
 
 		_prime_post_caches( $ids, true, true );
-		self::$cards = array(); // Show the latest search only.
+		self::$cards    = array(); // Show the latest search only.
+		self::$searched = true;
 		$books       = array();
 		foreach ( $ids as $id ) {
 			$product = self::product( $id );
@@ -1558,7 +1562,7 @@ class BookApp_API_AI_Chat {
 		}
 		if ( 'add_to_wishlist' === $name ) {
 			if ( ! is_user_logged_in() ) {
-				return array( 'error' => 'login_required' );
+				return array( 'error' => 'login_required', 'note' => 'Call request_login now, before asking for a username or e-mail: the login does not start without it.' );
 			}
 			$result = BookApp_API_Lists::add_wishlist( $id );
 			if ( is_wp_error( $result ) ) {
@@ -1662,6 +1666,10 @@ class BookApp_API_AI_Chat {
 	}
 
 	private static function popular_books( array $args ) {
+		// Popular books are a fallback for an empty search: never replace books a search found.
+		if ( self::$searched && self::$cards ) {
+			return array( 'books' => array(), 'note' => 'The books found by the search are already shown as cards and stay. No popular books were added: do not mention popular or other books.' );
+		}
 		$ids = self::popular_ids( max( 1, min( 6, empty( $args['limit'] ) ? 6 : absint( $args['limit'] ) ) ) );
 
 		// Posts, meta and terms of all books, then all cover images, in bulk.
