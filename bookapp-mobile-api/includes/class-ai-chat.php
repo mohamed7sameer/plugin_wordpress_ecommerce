@@ -1376,7 +1376,7 @@ class BookApp_API_AI_Chat {
 		}
 		// Descriptive phrases («كتب عن التغيير والتحول») match nothing while one keyword does: ask for keywords before «مفيش».
 		if ( ! $books && '' === $wanted && array( '' ) !== $phrases && ! $on_sale && ! $priced ) {
-			$out['note'] = 'Nothing matched these phrases because they are too long. Call search_books again now with queries of single keywords (like «المستقبل», «الفلسفة»), without words like «كتب عن». Only say there are none if that also returns nothing.';
+			$out['note'] = 'Nothing matched these phrases because they are too long. Call search_books again now with queries of single keywords (like «المستقبل», «الفلسفة»), without words like «كتب عن». Keep a country, city or person the customer named as one of the queries (like «لبنان»). Then only describe the books with what was searched and found: if nothing matched that name, or a quality like «قصيرة» was dropped, say so. Only say there are none if that also returns nothing.';
 		}
 		if ( $on_sale ) {
 			$out['on_sale'] = true;
