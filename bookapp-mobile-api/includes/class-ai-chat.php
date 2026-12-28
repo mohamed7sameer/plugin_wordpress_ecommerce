@@ -556,9 +556,28 @@ class BookApp_API_AI_Chat {
 
 	/**
 	 * Shipping zones have names like «الشحن للخليج», so a country name matches none
-	 * of them: find the zone that lists the country and ask again with its name.
+	 * of them: find the zone that lists the country or governorate and ask again with its name.
 	 */
 	private static function shipping( array $args ) {
+		$result = self::shipping_lookup( $args );
+		// Only some zones have free shipping: the model promised it for all of them.
+		$without = array();
+		$with    = false;
+		foreach ( array_merge( isset( $result['zones'] ) ? $result['zones'] : array(), isset( $result['egypt'] ) ? $result['egypt'] : array() ) as $zone ) {
+			if ( array_filter( array_column( $zone['methods'], 'free_above' ) ) ) {
+				$with = true;
+			} else {
+				$without[] = $zone['name'];
+			}
+		}
+		if ( $without ) {
+			$result['note'] .= ( $with ? ' Free shipping applies ONLY to zones that have free_above.' : '' )
+				. ' NO free shipping for: ' . implode( '، ', $without ) . '. Never say free shipping applies to them or to all zones.';
+		}
+		return $result;
+	}
+
+	private static function shipping_lookup( array $args ) {
 		$result = BookApp_API_AI_Extras::shipping_info( $args );
 		if ( ! empty( $result['zones'] ) || empty( $args['place'] ) || ! function_exists( 'WC' ) ) {
 			return $result;
@@ -574,10 +593,19 @@ class BookApp_API_AI_Chat {
 		$found     = '';
 		foreach ( WC_Shipping_Zones::get_zones() as $zone ) {
 			foreach ( $zone['zone_locations'] as $location ) {
-				if ( 'country' !== $location->type || ! isset( $countries[ $location->code ] ) ) {
+				$label = '';
+				if ( 'country' === $location->type && isset( $countries[ $location->code ] ) ) {
+					$label = $countries[ $location->code ];
+				} elseif ( 'state' === $location->type ) {
+					// Egyptian zones list governorates («الجيزة» is in «القاهرة الكبرى»).
+					list( $country, $state ) = array_pad( explode( ':', $location->code, 2 ), 2, '' );
+					$states = WC()->countries->get_states( $country );
+					$label  = isset( $states[ $state ] ) ? $states[ $state ] : '';
+				}
+				if ( '' === $label ) {
 					continue;
 				}
-				$name = $fold( html_entity_decode( $countries[ $location->code ] ) );
+				$name = $fold( html_entity_decode( $label ) );
 				if ( $name === $needle ) {
 					$found = $zone['zone_name'];
 					break 2;
@@ -1299,6 +1327,10 @@ class BookApp_API_AI_Chat {
 			$lists[] = $usable;
 		}
 
+		if ( '' === $wanted && array( '' ) !== $phrases ) {
+			$lists = self::drop_typo_hits( $phrases, $lists, $empty );
+		}
+
 		// Rank fusion: books hit by several phrases come first. With several
 		// phrases a book found by only one of them must be in its top 3, so one
 		// vague phrase cannot pad the list with unrelated books.
@@ -1437,6 +1469,50 @@ class BookApp_API_AI_Chat {
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * Algolia's typo tolerance turns «إنجلز» into «انجلترا» and «انجازها». When some hit really
+	 * contains a searched word, hits that contain none are dropped. A misspelled search has no
+	 * such hit, so its results are kept. A phrase left with no books is reported in $empty.
+	 */
+	private static function drop_typo_hits( array $phrases, array $lists, array &$empty ) {
+		$words = array();
+		foreach ( preg_split( '/\s+/u', BookApp_API_Algolia::normalize( implode( ' ', $phrases ) ), -1, PREG_SPLIT_NO_EMPTY ) as $word ) {
+			$word = preg_replace( '/^ال(?=\p{L}{3})/u', '', $word );
+			if ( mb_strlen( $word ) >= 3 ) {
+				$words[] = $word;
+			}
+		}
+		$exact = array();
+		foreach ( array_unique( array_merge( array(), ...$lists ) ) as $id ) {
+			// The same fields a strict search looks in.
+			$text = array( get_the_title( $id ) );
+			foreach ( array( 'pa_writer', 'pa_publisher', 'product_cat', 'product_tag' ) as $taxonomy ) {
+				$terms = get_the_terms( $id, $taxonomy );
+				if ( $terms && ! is_wp_error( $terms ) ) {
+					$text = array_merge( $text, wp_list_pluck( $terms, 'name' ) );
+				}
+			}
+			$text = mb_strtolower( BookApp_API_Algolia::normalize( implode( ' ', $text ) ) );
+			foreach ( $words as $word ) {
+				if ( false !== mb_strpos( $text, mb_strtolower( $word ) ) ) {
+					$exact[] = $id;
+					break;
+				}
+			}
+		}
+		if ( ! $exact ) {
+			return $lists;
+		}
+		// $lists has one entry per phrase unless a search failed.
+		foreach ( $lists as $i => $usable ) {
+			$lists[ $i ] = array_values( array_intersect( $usable, $exact ) );
+			if ( $usable && ! $lists[ $i ] && isset( $phrases[ $i ] ) ) {
+				$empty[] = $phrases[ $i ];
+			}
+		}
+		return $lists;
 	}
 
 	private static function run_tool( $name, array $args ) {
