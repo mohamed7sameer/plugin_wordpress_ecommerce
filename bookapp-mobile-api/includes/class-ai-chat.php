@@ -29,6 +29,8 @@ class BookApp_API_AI_Chat {
 	private static $priced_topic = false;
 	/** The message names a science subject, so «رياضة» in it means maths. */
 	private static $science = false;
+	/** The one magazine issue number the customer named («العدد19»), or ''. */
+	private static $issue = '';
 	/** Rare editions had nothing on the topic, so any cards shown afterwards are ordinary books. */
 	private static $no_rare = false;
 	private static $skip = array();
@@ -46,6 +48,7 @@ class BookApp_API_AI_Chat {
 			return BookApp_API_Helpers::error( 'bookapp_empty_message', 'Message is required.', 400 );
 		}
 		self::$science = self::names_science( $message );
+		self::$issue   = self::issue_number( $message );
 		// Typing «أيوه» / "yes" right after the logout question confirms it, in case the buttons are not shown.
 		$last = is_array( $history ) && $history ? end( $history ) : array();
 		$text_last = isset( $last['content'] ) ? (string) $last['content'] : '';
@@ -1229,6 +1232,14 @@ class BookApp_API_AI_Chat {
 		return (bool) preg_match( '/فيزيا|كيميا|(?<!\p{L})و?(?:ال)?علوم(?!\p{L})/u', $text );
 	}
 
+	/** «ميكي العدد19» => '19'. Empty when the message names no issue, or more than one. */
+	private static function issue_number( $message ) {
+		$digits = array( '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9' );
+		preg_match_all( '/(?<!\p{L})(?:ال)?عدد\s*(\d+)/u', strtr( (string) $message, $digits ), $m );
+		$found = array_values( array_unique( $m[1] ) );
+		return 1 === count( $found ) ? $found[0] : '';
+	}
+
 	/** «رياضة و فيزياء» is school maths, not sports: the model searches the word as typed. */
 	private static function school_maths( array $phrases ) {
 		if ( ! self::$science && ! self::names_science( implode( ' ', $phrases ) ) ) {
@@ -1270,6 +1281,18 @@ class BookApp_API_AI_Chat {
 			$swap      = $year_from;
 			$year_from = $year_to;
 			$year_to   = $swap;
+		}
+		// Magazine issues carry the number and year in the title («مجلة ميكي عدد 19 مايو 2004») and have
+		// no publication-year data, so the year filter hides them and the model often drops the number.
+		if ( '' !== $wanted && '' !== self::$issue ) {
+			$name   = trim( preg_replace( '/(?<!\p{L})(?:ال)?عدد\s*[0-9٠-٩]*/u', ' ', $wanted ) );
+			$wanted = $name . ' عدد ' . self::$issue;
+			if ( $year_from && ( ! $year_to || $year_to === $year_from ) ) {
+				$wanted   .= ' ' . $year_from;
+				$year_from = 0;
+				$year_to   = 0;
+			}
+			$phrases = array( $wanted );
 		}
 		$filters = array(
 			'author'    => isset( $args['author_id'] ) ? absint( $args['author_id'] ) : 0,

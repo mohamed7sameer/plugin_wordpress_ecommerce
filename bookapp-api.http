@@ -835,6 +835,7 @@ Authorization: Bearer {{aiToken}}
 GET {{bookapp}}/search?q=test
 
 ### AI chat
+# v1.23.27: a magazine issue request (name + issue number + year) is matched against the product title. No response change.
 # v1.23.26: when an author name has no exact match, chat now also searches books by that name before saying there are none. No response change.
 # v1.23.25: shipping questions also match governorate names and free shipping is stated only for zones that have it; far typo hits are dropped from chat search when exact hits exist. No response change.
 # v1.23.24: when search_books found books in the same message, popular_books no longer replaces those cards. No response change.
