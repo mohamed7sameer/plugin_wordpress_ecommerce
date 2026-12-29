@@ -1111,6 +1111,27 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
         </div>
       </article>
 
+      <article class="card" data-tags="bookapp feedback">
+        <div class="card-head">
+          <span class="method POST">POST</span>
+          <span class="path">https://books.ay7aaga.com/wp-json/bookapp/v1/feedback</span>
+          <span class="auth guest">عام / JWT</span>
+        </div>
+        <div class="card-body">
+          <p>v1.24.0. زر Feedback: يحفظ الملاحظة وتظهر في لوحة التحكم تحت «ملاحظات التطبيق». لو المستخدم مسجّل ابعت <code>Authorization</code> عشان تترتبط بحسابه. ابعت <code>X-BookApp-Platform</code> و<code>X-BookApp-Version</code> عشان يتسجلوا معاها.</p>
+          <p class="ex-label req">Request body</p>
+<pre>{
+  "type": "bug",            // اختياري: bug | suggestion | complaint | other
+  "message": "نص الملاحظة",  // مطلوب: من 3 لـ 2000 حرف
+  "email": "a@b.com"        // اختياري للزائر فقط
+}</pre>
+          <p class="ex-label res">Response 200</p>
+          <pre>{ "ok": true, "id": 123, "message": "Feedback received." }</pre>
+          <p>أخطاء: <code>400 bookapp_missing_fields</code>، <code>400 bookapp_message_too_long</code>، <code>400 bookapp_invalid_type</code>، <code>400 bookapp_invalid_email</code>، <code>401 bookapp_invalid_token</code> (توكن منتهي)، <code>429 bookapp_too_many</code> (أكتر من 5 في الساعة)، <code>500 bookapp_save_failed</code>.</p>
+          <p>إعادة إرسال نفس الرسالة خلال 10 دقايق بترجع نفس <code>id</code> من غير تكرار، فزر «حاول تاني» آمن.</p>
+        </div>
+      </article>
+
       <article class="card" data-tags="bookapp auth password otp">
         <div class="card-head">
           <span class="method POST">POST</span>
@@ -1118,7 +1139,7 @@ X-BookApp-Guest: 7fdc07f3-1fe2-44d7-86ef-d4b6c944f5a4</pre>
           <span class="auth guest">عام</span>
         </div>
         <div class="card-body">
-          <p>v1.23.0. يبعت كود 6 أرقام لو الحساب موجود. الرد واحد سواء الإيميل مسجّل أو لأ، ومش بيكشف وجود الحساب. الكود صالح 10 دقايق. إعادة الطلب تبعت كود جديد وتلغي القديم.</p>
+          <p>v1.23.0. (من v1.24.0 الإيميل HTML مناسب للموبايل والكود فيه نص يتنسخ.) يبعت كود 6 أرقام لو الحساب موجود. الرد واحد سواء الإيميل مسجّل أو لأ، ومش بيكشف وجود الحساب. الكود صالح 10 دقايق. إعادة الطلب تبعت كود جديد وتلغي القديم.</p>
           <p class="ex-label req">Request body</p>
           <pre>{ "email": "user@example.com" }</pre>
           <p class="ex-label res">Response 200</p>

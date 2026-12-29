@@ -277,10 +277,41 @@ class BookApp_API_Auth_OTP {
 	private static function mail_code( $email, $code, $signup ) {
 		$site    = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 		$subject = $signup ? $site . ' - كود تأكيد الإيميل' : $site . ' - كود إعادة تعيين كلمة المرور';
-		$body    = $signup
-			? "كود تأكيد إنشاء الحساب: {$code}\nصالح لمدة 10 دقائق. لو ما طلبتش حساب تجاهل الرسالة.\n\nYour sign-up code: {$code} (valid 10 minutes)."
-			: "كود إعادة تعيين كلمة المرور: {$code}\nصالح لمدة 10 دقائق. لو ما طلبتش تغيير كلمة المرور تجاهل الرسالة.\n\nYour password reset code: {$code} (valid 10 minutes).";
-		return (bool) wp_mail( $email, $subject, $body );
+		$minutes = (int) ( self::CODE_TTL / 60 );
+		$title   = $signup ? 'تأكيد الإيميل' : 'إعادة تعيين كلمة المرور';
+		$intro   = $signup ? 'استخدم الكود ده في التطبيق عشان تكمل إنشاء حسابك.' : 'استخدم الكود ده في التطبيق عشان تعمل كلمة مرور جديدة.';
+		$ignore  = $signup ? 'لو ما طلبتش تعمل حساب، تجاهل الرسالة.' : 'لو ما طلبتش تغيير كلمة المرور، تجاهل الرسالة وكلمة المرور هتفضل زي ما هي.';
+		$english = $signup ? 'Use this code to finish creating your account.' : 'Use this code to set a new password.';
+
+		$text = "{$title}\n\n{$intro}\n\n{$code}\n\nالكود صالح لمدة {$minutes} دقائق. ما تشاركوش مع أي حد.\n{$ignore}\n\n{$english} It expires in {$minutes} minutes.\n\n{$site}";
+		$html = self::mail_html( $site, $title, $intro, $code, $minutes, $ignore, $english );
+
+		$alt = static function ( $mailer ) use ( $text ) {
+			$mailer->AltBody = $text;
+		};
+		add_action( 'phpmailer_init', $alt );
+		$sent = wp_mail( $email, $subject, $html, array( 'Content-Type: text/html; charset=UTF-8' ) );
+		remove_action( 'phpmailer_init', $alt );
+		return (bool) $sent;
+	}
+
+	/** The code is plain selectable text (no image, no spaces between digits) so it copies cleanly. */
+	private static function mail_html( $site, $title, $intro, $code, $minutes, $ignore, $english ) {
+		$icon = get_site_icon_url( 128 );
+		$logo = $icon ? '<img src="' . esc_url( $icon ) . '" width="56" height="56" alt="" style="display:block;margin:0 auto 10px;border-radius:12px;">' : '';
+		$font = "font-family:Tahoma,Arial,sans-serif;";
+
+		return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . esc_html( $title ) . '</title></head>'
+			. '<body style="margin:0;padding:0;background:#f4f5f7;">'
+			. '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f5f7;"><tr><td align="center" style="padding:24px 12px;">'
+			. '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="rtl" style="max-width:440px;background:#ffffff;border-radius:14px;' . $font . 'color:#1f2430;text-align:center;">'
+			. '<tr><td style="padding:28px 24px 8px;">' . $logo . '<div style="font-size:14px;line-height:1.6;color:#6b7280;">' . esc_html( $site ) . '</div></td></tr>'
+			. '<tr><td style="padding:8px 24px 0;"><div style="font-size:20px;font-weight:bold;line-height:1.5;">' . esc_html( $title ) . '</div>'
+			. '<div style="font-size:15px;line-height:1.8;color:#4b5563;padding-top:8px;">' . esc_html( $intro ) . '</div></td></tr>'
+			. '<tr><td style="padding:18px 24px;"><div dir="ltr" style="background:#eef2ff;border:1px dashed #4f46e5;border-radius:10px;padding:16px 8px;font-family:Consolas,Menlo,Courier,monospace;font-size:34px;font-weight:bold;letter-spacing:6px;color:#1f2430;-webkit-user-select:all;user-select:all;">' . esc_html( $code ) . '</div></td></tr>'
+			. '<tr><td style="padding:0 24px;font-size:13px;line-height:1.8;color:#4b5563;">الكود صالح لمدة ' . (int) $minutes . ' دقائق. ما تشاركوش مع أي حد.<br>' . esc_html( $ignore ) . '</td></tr>'
+			. '<tr><td dir="ltr" style="padding:18px 24px 28px;font-size:12px;line-height:1.7;color:#9ca3af;">' . esc_html( $english ) . '<br>It expires in ' . (int) $minutes . ' minutes. Do not share it.</td></tr>'
+			. '</table></td></tr></table></body></html>';
 	}
 
 	private static function seal( $plain ) {

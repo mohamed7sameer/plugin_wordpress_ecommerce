@@ -156,6 +156,7 @@ X-BookApp-Guest: {{guest}}
   "phone": "01000000000"
 }
 
+# v1.24.0: the OTP e-mail is now a mobile-friendly HTML message with a copyable code. No request or response change.
 ### Register with e-mail OTP (v1.23.0). Does not create the account or return a token yet.
 # Password: 6+ chars, a letter, a number, and a symbol. Names: max 30.
 # Errors: 400 bookapp_weak_password | bookapp_name_too_long | bookapp_missing_fields, 409 bookapp_email_exists, 429 bookapp_too_many, 502 bookapp_mail_failed.
@@ -208,6 +209,31 @@ Accept: application/json
   "login": "{{email}}",
   "key": "PASTE_RESET_KEY",
   "password": "NewSecret#12345"
+}
+
+### Feedback (v1.24.0). Guest or logged in. Add Authorization to link it to the account.
+# type: bug | suggestion | complaint | other (default). message: 3-2000 characters.
+POST {{bookapp}}/feedback
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{token}}
+X-BookApp-Platform: android
+X-BookApp-Version: 1.0.0
+
+{
+  "type": "bug",
+  "message": "زر إضافة للسلة مش بيستجيب في صفحة الكتاب"
+}
+
+### Feedback as a guest (email is optional)
+POST {{bookapp}}/feedback
+Content-Type: application/json
+Accept: application/json
+
+{
+  "type": "suggestion",
+  "message": "ياريت تضيفوا الوضع الليلي",
+  "email": "guest@example.com"
 }
 
 ### Forgot password OTP (v1.23.0). Same reply whether the account exists or not.
