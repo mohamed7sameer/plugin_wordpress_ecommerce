@@ -147,6 +147,7 @@ class BookApp_API_AI_Chat {
 		);
 
 		$retried = false;
+		$unmatched = false; // True once an author name had no exact match.
 		for ( $round = 0; $round < self::MAX_ROUNDS; $round++ ) {
 			// The last round gets no tools, so it has to answer in text.
 			$answer = self::complete( $messages, $round < self::MAX_ROUNDS - 1 );
@@ -188,6 +189,15 @@ class BookApp_API_AI_Chat {
 					);
 					continue;
 				}
+				// An author name with no exact match and no search after it: books ABOUT that person were never looked for.
+				if ( $unmatched && ! self::$searched && ! self::$cards && ! $retried && $round < self::MAX_ROUNDS - 2 ) {
+					$retried    = true;
+					$messages[] = array(
+						'role'    => 'system',
+						'content' => 'You only looked up author names. That does not show books ABOUT those people. Call search_books now, ONCE, with all the names together in queries (each name alone), then answer from the result. Books found this way are about them: never say they wrote them.',
+					);
+					continue;
+				}
 				if ( self::$cards ) {
 					$text = self::without_list( $text );
 				}
@@ -218,6 +228,10 @@ class BookApp_API_AI_Chat {
 				$started    = microtime( true );
 				$output     = self::run_tool( $call['function']['name'], $args );
 				BookApp_API_AI_Chat_Log::tool( $call['function']['name'], $args, $output, (int) round( ( microtime( true ) - $started ) * 1000 ) );
+				if ( 'list_terms' === $call['function']['name'] && isset( $args['type'] ) && 'author' === $args['type']
+					&& ( ! empty( $output['spelling_differs'] ) || ! empty( $output['not_found'] ) ) ) {
+					$unmatched = true;
+				}
 				$messages[] = array(
 					'role'         => 'tool',
 					'tool_call_id' => $call['id'],
