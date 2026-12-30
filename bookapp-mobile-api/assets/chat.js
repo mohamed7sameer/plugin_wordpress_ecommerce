@@ -7,7 +7,7 @@
 
 	var TEXT = {
 		ar: {
-			title: 'مساعد الكتب', full: 'ملء الشاشة', store: 'المتجر', reset: 'محادثة جديدة', hello: 'أهلًا! قولّي بتدوّر على إيه.',
+			title: 'مساعد الكتب', ai: 'رد آلي بالذكاء الاصطناعي (AI)', full: 'ملء الشاشة', store: 'المتجر', reset: 'محادثة جديدة', hello: 'أهلًا! أنا مساعد ذكاء اصطناعي (AI) مش موظف. قولّي بتدوّر على إيه.',
 			placeholder: 'اكتب اسم كتاب أو مؤلف…', ideas: ['روايات رومانسية', 'تنمية بشرية', 'كتب للأطفال', 'أحدث الإصدارات'], send: 'إرسال', select: 'اختيار', chosen: 'مختار: ',
 			adding: 'جارٍ الإضافة…', cartSome: 'اتضاف للسلة: ', skipped: 'كتب محتاجة تتفتح من صفحتها: ',
 			cart: 'أضف للسلة', wish: 'أضف للمفضلة', buy: 'اشترِ الآن', view: 'عرض الكتاب',
@@ -23,7 +23,7 @@
 				short: 'كلمة المرور لازم 8 أحرف على الأقل.', badProof: 'كلمة المرور الحالية أو الكود غلط.', useOld: 'أو استخدم كلمة المرور الحالية'
 		},
 		en: {
-			title: 'Book assistant', full: 'Full screen', store: 'Store', reset: 'New chat', hello: 'Hi! What are you looking for?',
+			title: 'Book assistant', ai: 'Automated AI replies', full: 'Full screen', store: 'Store', reset: 'New chat', hello: 'Hi! I am an AI assistant, not a person. What are you looking for?',
 			placeholder: 'Book or author name…', ideas: ['Romance novels', 'Self-development', 'Kids books', 'New releases'], send: 'Send', select: 'Select', chosen: 'Selected: ',
 			adding: 'Adding…', cartSome: 'Added to cart: ', skipped: 'Open these from their book page: ',
 			cart: 'Add to cart', wish: 'Add to wishlist', buy: 'Shop this now', view: 'View book',
@@ -85,7 +85,9 @@
 	logoImg.alt = '';
 	logoImg.src = cfg.logo;
 	avatar.appendChild(logoImg);
-	brand.append(avatar, el('span', '', t.title));
+	var name = el('span', 'ba-chat__name', t.title);
+	name.appendChild(el('small', 'ba-chat__ai', t.ai));
+	brand.append(avatar, name);
 	head.appendChild(brand);
 	function icon(node, fa, label) {
 		var i = el('i', 'fa-solid ' + fa);

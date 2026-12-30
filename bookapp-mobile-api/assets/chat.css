@@ -20,6 +20,8 @@
 /* Header */
 .ba-chat__head { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); color: var(--ink); font-weight: 800; }
 .ba-chat__brand { display: inline-flex; align-items: center; gap: 10px; font-size: 16px; }
+.ba-chat__name { display: flex; flex-direction: column; line-height: 1.35; }
+.ba-chat__ai { font-size: 11px; font-weight: 600; opacity: .7; }
 .ba-chat__avatar { position: relative; display: grid; place-items: center; width: 36px; height: 36px; background: transparent; }
 .ba-chat__avatar img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 3px 5px rgba(11,42,61,.3)); }
 .ba-chat__avatar::after { content: ""; position: absolute; bottom: -2px; inset-inline-end: -2px; width: 11px; height: 11px; border-radius: 50%; background: #22c55e; border: 2px solid #fff; }
