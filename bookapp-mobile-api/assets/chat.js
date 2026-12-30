@@ -132,6 +132,27 @@
 	}
 	document.body.appendChild(root);
 
+	// A phone keyboard covers the bottom of a fixed panel without resizing the page:
+	// keep the chat inside the part of the screen that is still visible.
+	var view = window.visualViewport;
+	var frame = cfg.full ? root : panel;
+	var phone = window.matchMedia('(max-width: 520px)');
+	function fit() {
+		var on = view && !panel.hidden && (cfg.full || phone.matches) && view.scale < 1.01;
+		frame.style.top = on ? view.offsetTop + 'px' : '';
+		frame.style.bottom = on ? 'auto' : '';
+		frame.style.height = on ? view.height + 'px' : '';
+	}
+	if (view) {
+		view.addEventListener('resize', function () {
+			fit();
+			if (document.activeElement === input) {
+				log.scrollTop = log.scrollHeight;
+			}
+		});
+		view.addEventListener('scroll', fit);
+	}
+
 	function typing() {
 		var node = el('div', 'ba-chat__msg ba-chat__msg--assistant is-typing');
 		node.append(el('i'), el('i'), el('i'));
@@ -819,6 +840,7 @@
 	toggle.addEventListener('click', function () {
 		panel.hidden = !panel.hidden;
 		remember(!panel.hidden);
+		fit();
 		if (!panel.hidden) {
 			log.scrollTop = log.scrollHeight;
 			input.focus();
@@ -832,6 +854,7 @@
 		}
 		panel.hidden = true;
 		remember(false);
+		fit();
 		toggle.focus();
 	}
 	closeBtn.addEventListener('click', closePanel);
@@ -856,6 +879,7 @@
 			}
 		} catch (e) {}
 	}
+	fit();
 	if (cfg.full) {
 		log.scrollTop = log.scrollHeight;
 		input.focus();

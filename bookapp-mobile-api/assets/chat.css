@@ -144,6 +144,8 @@
 	.ba-chat:not(.ba-chat--full):has(.ba-chat__panel:not([hidden])) .ba-chat__toggle { display: none; }
 	.ba-chat--full .ba-chat__group:not(.ba-chat__group--one) { grid-template-columns: repeat(2, 1fr); gap: 12px; }
 	.ba-chat--full .ba-chat__msg { max-width: 92%; }
+	/* Under 16px iOS zooms the page when the field is focused. */
+	.ba-chat .ba-chat__form textarea { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
 	.ba-chat *, .ba-chat *::before, .ba-chat *::after { animation: none !important; transition: none !important; }
