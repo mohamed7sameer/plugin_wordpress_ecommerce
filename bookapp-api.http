@@ -904,7 +904,8 @@ Accept: application/json
 ### Website chat account (cookie session, browser only; need ?ai=true cookie). Login:
 # v1.16.0: login / forgot password / change password also run as a CHAT conversation on POST /ai/chat (no forms):
 #   "سجل دخول" -> username -> password (redact:true, returns login{nonce,user,name});  "نسيت الباسورد" -> e-mail/username -> 6-digit code mailed -> typing it logs in (login{...}, redact:true); "ابعتلي رابط" -> reset link instead;
-#   "غيّر كلمة المرور" (logged in) -> current password or "ابعتلي كود" -> new password.  "الغي" cancels.
+#   "غيّر كلمة المرور" (logged in) -> current password or "ابعتلي كود" -> new password.  "الغي" cancels. "مش فاكرها" at the username/password step switches to the e-mailed code; "مفيش حاجة وصلت" resends it (v1.24.3).
+# v1.24.3: translations/editions of a named book search by the book name; a lone generic word ("ترجمة", "طبعة", "كتب") is ignored next to it. Same response shape.
 # POST {{bookapp}}/ai/account/login   {"login": "...", "password": "..."}  -> {nonce,user,name}
 # POST {{bookapp}}/ai/account/logout  {}  -> {ok:true,nonce}  (ends the browser session; chat shows it after the customer writes 'سجل خروج' and confirms)
 # POST {{bookapp}}/ai/account/otp     (logged in, X-WP-Nonce)  e-mails a 6-digit code

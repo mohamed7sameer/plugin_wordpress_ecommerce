@@ -351,7 +351,7 @@ class BookApp_API_AI_Account {
 			return self::out( 'تمام، هعملك حساب جديد هنا. اكتب الإيميل بتاعك وهبعتلك كود تأكيد عليه.' );
 		}
 		if ( ! $step && $short ) {
-			if ( ! $logged && preg_match( '/(?<!\p{L})(?:سجل(?:ني)?|سجّل|تسجيل|ادخل(?:ني)?|أدخل(?:ني)?)\s*(?:ال)?دخول|\blog\s*-?in\b|\bsign\s*-?in\b/iu', $msg ) ) {
+			if ( ! $logged && preg_match( '/(?<!\p{L})(?:[اأ]?سجّ?ل(?:ني)?|تسجيل|ادخل(?:ني)?|أدخل(?:ني)?)\s*(?:ال)?دخول|\blog\s*-?in\b|\bsign\s*-?in\b/iu', $msg ) ) {
 				self::flow_start( 'login_user' );
 				return self::out( 'تمام. اكتب اسم المستخدم أو الإيميل بتاعك.' );
 			}
@@ -368,6 +368,12 @@ class BookApp_API_AI_Account {
 		$one_word = function ( $v ) {
 			return '' !== $v && ! preg_match( '/\s/u', $v ) && mb_strlen( $v ) <= 100;
 		};
+
+		// «مش فاكرها» while asked for the password names no «باسورد», so the check above misses it.
+		if ( ! $logged && ( 'login_user' === $step || 'login_pass' === $step ) && preg_match( '/^(?:مش\s*فاكر|نسيت)(?:ا?ها|ه)?[\s.!،]*$/u', $msg ) ) {
+			self::flow_start( 'forgot_user' );
+			return self::out( 'مفيش مشكلة. اكتب الإيميل أو اسم المستخدم بتاعك وأنا ببعتلك كود على إيميلك تدخل بيه.' );
+		}
 
 		switch ( $step ) {
 			case 'login_user':
@@ -420,7 +426,7 @@ class BookApp_API_AI_Account {
 					self::flow_clear();
 					return self::out( 'لو في حساب بالبيانات دي، بعتنا لك رابط على إيميلك تختار منه كلمة مرور جديدة ✓' );
 				}
-				if ( preg_match( '/كود جديد|ابعت.{0,10}كود|مجاش|وصلش|new code|resend/iu', $msg ) && count( $words ) <= 5 ) {
+				if ( preg_match( '/كود جديد|ابعت.{0,10}كود|مجاش|وصلش|موصل|ما\s*وصل|مفيش.{0,15}وصل|new code|resend/iu', $msg ) && count( $words ) <= 5 ) {
 					if ( ! self::send_login_code( isset( $st['user'] ) ? $st['user'] : '' ) ) {
 						return self::out( 'وصلت للحد الأقصى من الأكواد. استنى ساعة وجرّب تاني، أو اكتب الكود اللي وصلك قبل كده.' );
 					}
@@ -464,7 +470,7 @@ class BookApp_API_AI_Account {
 					self::flow_clear();
 					return null;
 				}
-				if ( preg_match( '/كود جديد|ابعت.{0,10}كود|مجاش|وصلش|new code|resend/iu', $msg ) && count( $words ) <= 5 ) {
+				if ( preg_match( '/كود جديد|ابعت.{0,10}كود|مجاش|وصلش|موصل|ما\s*وصل|مفيش.{0,15}وصل|new code|resend/iu', $msg ) && count( $words ) <= 5 ) {
 					if ( ! self::within( 'regsend' . self::ip(), 5, HOUR_IN_SECONDS ) ) {
 						return self::out( 'وصلت للحد الأقصى من الأكواد. استنى ساعة وجرّب تاني.' );
 					}

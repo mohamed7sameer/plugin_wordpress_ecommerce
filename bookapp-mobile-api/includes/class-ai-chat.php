@@ -29,6 +29,9 @@ class BookApp_API_AI_Chat {
 	private static $priced_topic = false;
 	/** The message names a science subject, so «رياضة» in it means maths. */
 	private static $science = false;
+	/** The customer's message when it is nothing but an e-mail address. */
+	private static $typed_email = '';
+
 	/** The one magazine issue number the customer named («العدد19»), or ''. */
 	private static $issue = '';
 	/** Rare editions had nothing on the topic, so any cards shown afterwards are ordinary books. */
@@ -47,6 +50,7 @@ class BookApp_API_AI_Chat {
 		if ( '' === $message ) {
 			return BookApp_API_Helpers::error( 'bookapp_empty_message', 'Message is required.', 400 );
 		}
+		self::$typed_email = is_email( $message ) ? $message : '';
 		self::$science = self::names_science( $message );
 		self::$issue   = self::issue_number( $message );
 		// Typing «أيوه» / "yes" right after the logout question confirms it, in case the buttons are not shown.
@@ -549,6 +553,7 @@ class BookApp_API_AI_Chat {
 			. "- «كتب تانية» أو «هات 6 تانيين» بعد كتب كاتب أو قسم أو مكتبة: نادِ search_books بنفس author_id أو category_id أو brand_id (هات الـ id بـ list_terms)، مش recommend_books ولا queries.\n"
 			. "- تسجيل الدخول وتغيير كلمة المرور بيتموا كمحادثة داخل الشات والسيرفر هو اللي بيتولى الخطوات: لو العميل عاوز يدخل نادِ request_login وقل له يكتب اسم المستخدم أو الإيميل (جملة قصيرة) وبعدها السيرفر بيطلب الباسورد. لو عاوز يغيّر كلمة المرور نادِ request_password_change. لو نسي الباسورد قل له يكتب «نسيت الباسورد». ما تكررش أي باسورد أو كود يظهر في المحادثة. عرض البيانات بـ get_profile وتعديل الاسم أو الموبايل أو العنوان بـ update_profile بعد ما العميل يذكر القيم الجديدة. الإيميل ما يتغيرش من الشات.\n"
 			. "- الشكاوى: اسأل العميل عن تفاصيل المشكلة (ورقم الطلب لو في)، ولخّصها له واستأذنه قبل الإرسال، وبعد موافقته نادِ submit_complaint. لو مش مسجّل دخول نادِ request_login الأول. لو رجعت received قل له إن الشكوى وصلت للفريق وهيتواصلوا معاه. ما تعدش بوقت أو بحل.\n"
+			. "- لو العميل عاوز يكلم موظف أو شخص حقيقي: نادِ store_info بـ q = «اتصل بنا» وقل له وسائل التواصل من النتيجة، واعرض تسجّل له شكوى. ما تقولش إن التواصل مش ممكن.\n"
 			. "- أي سؤال عن المتجر نفسه (من نحن، اتصل بنا، الاسترجاع، الخصوصية، الشروط، الأسئلة الشائعة، الشحن كسياسة) أو معلومة من مقالات الموقع: لازم تنادي store_info بـ q = سؤال العميل قبل الرد (البحث في عنوان ومحتوى الصفحات والمقالات عبر Algolia). جاوب من matches فقط. لو المقطع ناقص نادِ store_info بالـ id. السؤال الإنجليزي عن سياسة المتجر (refund, privacy, shipping, terms) برضه store_info؛ البحث بيلاقي الصفحة العربية. ممنوع تجاوب عن المتجر من معرفتك العامة. وإن ما لقيتش المعلومة قل إنها مش متاحة ولا تخمّن.\n"
 			. "- الشحن داخل أو خارج مصر: نادِ shipping_info. لو حدد مدينة/دولة ابعت place. جاوب بالأرقام من الأداة فقط.\n"
 			. "- سلسلة كتب («الرجل المستحيل كام جزء»): نادِ series_lookup. قل المتاح عندنا من total؛ العدد العالمي الكلّي بس لو لقيته في مقال store_info، وإلا قل إنك مش متأكد من الإجمالي العالمي.\n"
@@ -559,6 +564,7 @@ class BookApp_API_AI_Chat {
 			. "- ما تذكرش أي عدد للكتب في ردك قبل ما تشوف نتيجة الأداة. returned هو المعروض في الكروت بس، مش كل اللي في المتجر. لو returned أقل من المطلوب وtotal مش أكبر منه قل بصدق «لقيت N كتب في الموضوع ده» (N هو الرقم الفعلي)، ولو total أكبر من returned ما تقولش «لقيت returned كتب» ولا إن العدد محدود: اتبع note الأداة في ذكر العدد، وقول إن دول بعضهم وفيه زر «عرض كل النتائج» من غير ما تقول إن الزر في التطبيق بس. لو not_found فيه استعلامات فاضية جرّب بحث تاني واحد بمرادفات أو موضوع قريب قبل ما ترد. لا تناقض نفسك بين جملتين.\n"
 			. "- لو العميل سأل عن تفاصيل كتاب (عن إيه، كام صفحة، إمتى اتنشر) ووصف get_book ناقص أو فاضي، نادِ book_external_info، وقل للعميل إن المعلومات من مصدر خارجي. لو ما لقيتش، قل إن مفيش معلومات موثوقة، ولا تخترع.\n"
 			. "- لما العميل يطلب كتابًا محددًا باسمه (مثلًا «عاوز كتاب فن الحرب»)، نادِ search_books بـ title = اسم الكتاب فقط (من غير المؤلف) وquery للبحث. لو exact_match = false قل بوضوح «الكتاب ده مش متوفر حاليًا» ولا تعرض أي كتاب آخر على إنه هو ولا تعرض الشراء. تقدر تقترح كتبًا لنفس المؤلف كبدائل وتقول إنها بدائل. ممنوع تذكر عنوانًا أو سعرًا مش في نتيجة الأداة.\n"
+			. "- لو سأل عن ترجمات أو طبعات كتاب معيّن («إيه الترجمات المتوفرة»): نادِ search_books بـ title = اسم الكتاب بس. ما تقولش على كتاب إنه ترجمة أو طبعة منه إلا لو عنوانه فيه اسم الكتاب ده، ولو الترجمة المطلوبة مش في العناوين قل إنها مش متوفرة.\n"
 			. "- لا تضف للسلة أو المفضلة إلا لما العميل يطلب ذلك صراحة في رسالته.\n"
 			. "- لو العميل سأل إيه في السلة أو المفضلة نادِ get_cart / get_wishlist (المفضلة تحتاج تسجيل دخول) واعرض النتيجة؛ ما تقولش إنها غير متاحة.\n"
 			. "- الكروت بتظهر بس لو ناديت أداة في نفس الرد. كل ما العميل يطلب كتب (حتى لو اتعرضت قبل كده) نادِ الأداة من تاني، وما تردش بقايمة كتب من ذاكرة المحادثة.\n"
@@ -1260,7 +1266,12 @@ class BookApp_API_AI_Chat {
 			}
 		}
 		$phrases = array_slice( array_values( array_unique( array_filter( array_map( 'sanitize_text_field', $phrases ) ) ) ), 0, self::MAX_QUERIES );
-		$wanted  = isset( $args['title'] ) && is_string( $args['title'] ) ? sanitize_text_field( $args['title'] ) : '';
+		// «الكتاب المقدس» + «ترجمة»: the generic word alone matches hundreds of unrelated books and fills the cards.
+		$specific = preg_grep( '/^(?:ال)?(?:ترجم(?:ة|ه|ات)|طبع(?:ة|ه|ات)|نسخ(?:ة|ه)?|كتاب|كتب)$/u', $phrases, PREG_GREP_INVERT );
+		if ( $specific ) {
+			$phrases = array_values( $specific );
+		}
+		$wanted = isset( $args['title'] ) && is_string( $args['title'] ) ? sanitize_text_field( $args['title'] ) : '';
 		// Customers type «ف» for «في»; a strict search needs every word, so the book is missed.
 		$slang_fi = '/(?<!\p{L})ف(?=\s+\p{L})/u';
 		$phrases  = preg_replace( $slang_fi, 'في', $phrases );
@@ -1584,6 +1595,10 @@ class BookApp_API_AI_Chat {
 		if ( 'request_login' === $name ) {
 			if ( is_user_logged_in() ) {
 				return array( 'status' => 'already_logged_in', 'name' => wp_get_current_user()->display_name );
+			}
+			if ( self::$typed_email ) {
+				BookApp_API_AI_Account::flow_start( 'login_pass', array( 'user' => self::$typed_email ) );
+				return array( 'status' => 'login_started', 'say' => 'تمام، دلوقتي اكتب كلمة المرور.', 'note' => 'The customer already gave the e-mail. Ask for the password only (one short sentence); the next messages are handled by the server and never reach you.' );
 			}
 			BookApp_API_AI_Account::flow_start( 'login_user' );
 			return array( 'status' => 'login_started', 'say' => 'اكتب اسم المستخدم أو الإيميل بتاعك.', 'note' => 'Login now continues in the chat. Ask for the username or e-mail only (one short sentence); the next messages are handled by the server and never reach you.' );
